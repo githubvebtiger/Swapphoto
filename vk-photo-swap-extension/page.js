@@ -210,10 +210,11 @@
         if (!isPhotoUrl(sv)) { srcDesc.set.call(this, v); return; }
         const inView = blocking() && inViewer(this);
         // Guard-окно после подмены: любой userapi img получает blob (включая
-        // аватар на новой странице). Ограничено guardUntil чтобы не подменять
-        // вечно чужие аватарки в ленте. swapIsAvatar — чтобы подмена фото
-        // из диалога не прилипала к аватарке в профиле.
-        const bySwap = swapOwner && swapIsAvatar && freshBlob && Date.now() < guardUntil;
+        // аватар на новой странице). Правила — в L.bySwapActive (тестируется).
+        const bySwap = L.bySwapActive({
+          swapOwner, isAvatarCase: swapIsAvatar, hasBlob: !!freshBlob,
+          now: Date.now(), guardUntil
+        });
         if (inView || bySwap) {
           this.style.setProperty('visibility', 'hidden', 'important');
           if (freshBlob) {
@@ -235,7 +236,10 @@
       if (this instanceof HTMLImageElement && isPhotoUrl(String(value))) {
         const n = String(name).toLowerCase();
         const inView = blocking() && inViewer(this);
-        const bySwap = swapOwner && swapIsAvatar && freshBlob && Date.now() < guardUntil;
+        const bySwap = L.bySwapActive({
+          swapOwner, isAvatarCase: swapIsAvatar, hasBlob: !!freshBlob,
+          now: Date.now(), guardUntil
+        });
         if (inView || bySwap) {
           if (n === 'srcset') return;
           if (n === 'src') {
@@ -488,8 +492,7 @@
   async function isProfilePhoto(photoId) {
     try {
       const r = await api('photos.get', { owner_id: myId(), album_id: 'profile', count: 10 });
-      const items = (r && r.items) || [];
-      return items.some(p => String(p.id) === String(photoId));
+      return L.inPhotoList((r && r.items) || [], photoId);
     } catch (e) { LOG('isProfilePhoto', e); return false; }
   }
 
@@ -1153,7 +1156,7 @@
     // аватарка — единственная «твоя» картинка на странице — получала бы
     // blob чужого (например, диалогового) фото.
     const ownerHits = targets.filter(t => t.kind === 'owner').length;
-    const allowOwnerFallback = ownerHits <= 1 && swapIsAvatar;
+    const allowOwnerFallback = L.ownerFallbackAllowed(ownerHits, swapIsAvatar);
     let n = 0;
     for (const t of targets) {
       if (t.kind === 'owner' && !allowOwnerFallback) continue;

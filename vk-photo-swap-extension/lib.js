@@ -103,6 +103,33 @@
     return owner === Number(me);
   }
 
+  // ---------- решения «/avatar case/» (регрессии 0.9.8–0.9.10) ----------
+
+  // Подменённое фото есть в списке фото профиля (системный альбом 'profile')?
+  // Только avatar-case даёт(extension) право трогать чужой рендер: аватарку
+  // на новой странице и owner-fallback в showEverywhere.
+  function inPhotoList(items, photoId) {
+    const pid = String(photoId);
+    return (Array.isArray(items) ? items : []).some(p => p && String(p.id) === pid);
+  }
+
+  // Можно ли hookMedia (перехват img.src) отдавать свежий blob ЛЮБОЙ photo-url
+  // в guard-окне? Требует: есть подмена, она же фото профиля, есть blob,
+  // окно не истекло. Иначе подменённое фото из диалога прилипало бы к
+  // аватарке в профиле (регрессия 0.9.9).
+  function bySwapActive(s) {
+    s = s || {};
+    return !!(s.swapOwner && s.isAvatarCase && s.hasBlob && s.now < s.guardUntil);
+  }
+
+  // Разрешён ли owner-fallback в showEverywhere (замена «неизвестной» картинки
+  // того же владельца)? Ровно одна такая + avatar-case. Без avatar-case
+  // единственная «своя» картинка на профиле (аватарка) получала бы blob
+  // чужого фото (регрессия 0.9.10).
+  function ownerFallbackAllowed(ownerHits, isAvatarCase) {
+    return ownerHits <= 1 && !!isAvatarCase;
+  }
+
   // ---------- карта url -> "owner_id_id" ----------
 
   // Ищет объекты фото в произвольном JSON и кладёт пути их картинок в map.
@@ -225,6 +252,9 @@
     getPhotoIdFromUrl,
     ownerOf,
     isOwn,
+    inPhotoList,
+    bySwapActive,
+    ownerFallbackAllowed,
     extractPhotos,
     bestSizeUrl,
     findPhotoUrl,

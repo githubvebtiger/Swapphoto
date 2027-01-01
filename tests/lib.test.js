@@ -347,3 +347,38 @@ test('ownerOf: мусор -> null', () => {
   assert.equal(L.ownerOf(''), null);
   assert.equal(L.ownerOf(null), null);
 });
+// ---------- avatar case: решения 0.9.8–0.9.10 ----------
+
+test('inPhotoList: фото профиля находится (и не находится)', () => {
+  const items = [{ id: 456 }, { id: 789 }];
+  assert.equal(L.inPhotoList(items, '456'), true);
+  assert.equal(L.inPhotoList(items, 456), true);          // число тоже
+  assert.equal(L.inPhotoList(items, '111'), false);       // другое фото
+  assert.equal(L.inPhotoList([], '456'), false);
+  assert.equal(L.inPhotoList(null, '456'), false);
+});
+
+test('bySwapActive: полный набор условий включает подмену', () => {
+  const base = { swapOwner: '456', isAvatarCase: true, hasBlob: true, now: 100, guardUntil: 500 };
+  assert.equal(L.bySwapActive(base), true);
+  assert.equal(L.bySwapActive({ ...base, swapOwner: null }), false);   // нет подмены
+  assert.equal(L.bySwapActive({ ...base, isAvatarCase: false }), false); // фото из диалога
+  assert.equal(L.bySwapActive({ ...base, hasBlob: false }), false);    // blob ещё не готов
+  assert.equal(L.bySwapActive({ ...base, now: 500 }), false);          // окно истекло
+  assert.equal(L.bySwapActive(null), false);
+});
+
+test('bySwapActive: регрессия 0.9.9 — диалоговое фото не трогает аватарку', () => {
+  // Подменили фото в диалоге, пришли на профиль в guard-окне:
+  // isAvatarCase=false -> bySwap выключен даже при живом guardUntil.
+  const s = { swapOwner: '456', isAvatarCase: false, hasBlob: true, now: 100, guardUntil: 999999 };
+  assert.equal(L.bySwapActive(s), false);
+});
+
+test('ownerFallbackAllowed: одна «своя» картинка — только с avatar-case', () => {
+  assert.equal(L.ownerFallbackAllowed(0, true), true);
+  assert.equal(L.ownerFallbackAllowed(1, true), true);   // аватарка в avatar-case
+  assert.equal(L.ownerFallbackAllowed(1, false), false); // регрессия 0.9.10
+  assert.equal(L.ownerFallbackAllowed(2, true), false);  // сетка разных фото
+  assert.equal(L.ownerFallbackAllowed(5, false), false);
+});
