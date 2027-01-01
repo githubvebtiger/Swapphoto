@@ -130,6 +130,8 @@
 
   function isPhotoUrl(v) { return L.isPhotoUrl(v); }
 
+  let swapOwner = null; // owner_id фото, которое сейчас подменено (для hookMedia)
+
   function blocking() {
     return document.documentElement.classList.contains('vkps-hold') || Date.now() < guardUntil;
   }
@@ -200,8 +202,14 @@
       enumerable: srcDesc.enumerable,
       get() { return srcDesc.get.call(this); },
       set(v) {
-        if (blocking() && inViewer(this) && isPhotoUrl(String(v))) {
-          this.dataset.vkpsStale = '1';
+        const sv = String(v);
+        if (!isPhotoUrl(sv)) { srcDesc.set.call(this, v); return; }
+        const inView = blocking() && inViewer(this);
+        // Guard-окно после подмены: любой userapi img получает blob (включая
+        // аватар на новой странице). Ограничено guardUntil чтобы не подменять
+        // вечно чужие аватарки в ленте.
+        const bySwap = swapOwner && freshBlob && Date.now() < guardUntil;
+        if (inView || bySwap) {
           this.style.setProperty('visibility', 'hidden', 'important');
           if (freshBlob) {
             const cur = srcDesc.get.call(this);
@@ -212,23 +220,29 @@
             this.style.removeProperty('visibility');
             return;
           }
+          if (inView) this.dataset.vkpsStale = '1';
         }
         srcDesc.set.call(this, v);
       },
     });
     const origSet = Element.prototype.setAttribute;
     Element.prototype.setAttribute = function (name, value) {
-      if (this instanceof HTMLImageElement && blocking() && inViewer(this)) {
+      if (this instanceof HTMLImageElement && isPhotoUrl(String(value))) {
         const n = String(name).toLowerCase();
-        if (n === 'srcset' && isPhotoUrl(String(value))) return;
-        if (n === 'src' && isPhotoUrl(String(value))) {
-          this.style.setProperty('visibility', 'hidden', 'important');
-          if (freshBlob) {
-            const cur = srcDesc.get.call(this);
-            if (!cur.startsWith('blob:') && !prevSrc.has(this)) {
-              prevSrc.set(this, { img: cur });
+        const inView = blocking() && inViewer(this);
+        const bySwap = swapOwner && freshBlob && Date.now() < guardUntil;
+        if (inView || bySwap) {
+          if (n === 'srcset') return;
+          if (n === 'src') {
+            this.style.setProperty('visibility', 'hidden', 'important');
+            if (freshBlob) {
+              const cur = srcDesc.get.call(this);
+              if (!cur.startsWith('blob:') && !prevSrc.has(this)) {
+                prevSrc.set(this, { img: cur });
+              }
+              return origSet.call(this, 'src', freshBlob);
             }
-            return origSet.call(this, 'src', freshBlob);
+            if (inView) this.dataset.vkpsStale = '1';
           }
         }
       }
@@ -1034,6 +1048,7 @@
     if (!wasSwapped(id)) {
       setFreshBlob(null);
       shownFor = null;
+      swapOwner = null;
       holdOff();
       holdFor = null;
       return false;
@@ -1081,6 +1096,7 @@
     if (src) startGuard(src, id, 6000);
     if (gen === holdGen) {
       shownFor = id;
+      swapOwner = String(Math.abs(Number(String(id).split('_')[0])));
       holdOff();
     }
     return ok;
@@ -1095,19 +1111,25 @@
         // blob — иначе видно старое фото до F5.
         if (freshBlob) {
           showEverywhere(id, freshBlob);
-          startGuard(freshBlob, id, 1200);
+          startGuard(freshBlob, id, 4000);
         }
         return;
       }
       ensureFresh(id);
     } else if (holdFor || shownFor) {
+      // Пользователь ушёл на страницу без фото в URL (профиль, диалог и т.д.).
+      // Blob НЕ отзываем. Перезапускаем guard — hookMedia подхватит аватар
+      // при рендере новой страницы VK.
       holdFor = null;
       shownFor = null;
       holdGen++;
-      setFreshBlob(null);
-      guardSrc = null;
-      guardUntil = 0;
       holdOff();
+      if (freshBlob && swapOwner) {
+        guardUntil = Date.now() + 4000;
+      } else {
+        guardSrc = null;
+        guardUntil = 0;
+      }
     }
   }
 
@@ -1299,6 +1321,7 @@
       if (!enabled) {
         holdFor = null;
         shownFor = null;
+        swapOwner = null;
         holdGen++;
         setFreshBlob(null);
         guardSrc = null;
@@ -1321,6 +1344,7 @@
       try { localStorage.removeItem(L.SWAPPED_KEY); } catch (_) { /* ignore */ }
       holdFor = null;
       shownFor = null;
+      swapOwner = null;
       holdGen++;
       setFreshBlob(null);
       guardSrc = null;
