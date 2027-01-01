@@ -321,3 +321,29 @@ test('sniffResponse: мусор -> nulls', () => {
   assert.equal(r.userId, null);
   assert.equal(L.sniffResponse(null).token, null);
 });
+
+// ---------- ownerOf: разбор owner_id из любой формы ссылки ----------
+
+test('ownerOf: ?z=photo со знаком', () => {
+  assert.equal(L.ownerOf('https://vk.ru/feat?z=photo-2_456'), '-2');
+  assert.equal(L.ownerOf('https://x/?z=photo123_456'), '123');
+});
+
+test('ownerOf: путь /photo<id>', () => {
+  assert.equal(L.ownerOf('https://x/photo-7_88'), '-7');
+  assert.equal(L.ownerOf('https://x/photo123_456'), '123');
+});
+
+test('ownerOf: CDN-путь /u<id>/', () => {
+  assert.equal(L.ownerOf('https://sun91-12.usercdn.com/u123456/a/b.jpg'), '123456');
+});
+
+test('ownerOf: CDN-путь /-6/u.../', () => {
+  assert.equal(L.ownerOf('https://sun9-1.userapi.com/-6/u12345/x.jpg'), '-6');
+});
+
+test('ownerOf: мусор -> null', () => {
+  assert.equal(L.ownerOf('https://vk.ru/'), null);
+  assert.equal(L.ownerOf(''), null);
+  assert.equal(L.ownerOf(null), null);
+});

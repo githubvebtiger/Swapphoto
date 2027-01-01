@@ -76,6 +76,24 @@
     return null;
   }
 
+  // owner_id из любой формы ссылки на фото VK: ?z=photo-2_456, /photo123_456,
+  // CDN-путь .../u123456/... или .../-6/u.../. Возвращает owner со знаком там,
+  // где он есть в URL (для чистых ссылок — без знака), иначе null.
+  function ownerOf(src) {
+    const s = String(src || '');
+    const z = s.match(/[?&]z=photo(-?\d+)_/);
+    if (z) return z[1];
+    const p = s.match(/\/photo(-?\d+)_/);
+    if (p) return p[1];
+    // Сначала вариант со знаком (/–6/u.../), иначе -6 не поймаем: у /u.../
+    // число user-id совпало бы раньше.
+    const d = s.match(/\/(-\d+)\/u\d+\//);
+    if (d) return d[1];
+    const u = s.match(/(?:^|[\/\-])u(\d{2,})\//);
+    if (u) return u[1];
+    return null;
+  }
+
   // owner_id открытого фото совпадает с id залогиненного аккаунта.
   // Отрицательный owner (сообщество) не считается своим.
   function isOwn(photoId, me) {
@@ -205,6 +223,7 @@
     rgbOf,
     luminance,
     getPhotoIdFromUrl,
+    ownerOf,
     isOwn,
     extractPhotos,
     bestSizeUrl,

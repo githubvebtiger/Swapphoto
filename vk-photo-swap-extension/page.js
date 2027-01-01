@@ -140,8 +140,27 @@
     freshBlob = b;
   }
   let guardSrc = null;
+  let guardId = null;
   let guardUntil = 0;
   let guardLoop = false;
+
+  // Держит свежий blob на месте несколько кадров: и в просмотрщике, и в
+  // галерее/профиле, куда VK мог отрисовать <img> со старым src.
+  function startGuard(src, id, ms) {
+    guardSrc = src;
+    guardId = id;
+    guardUntil = Date.now() + ms;
+    if (guardLoop) return;
+    guardLoop = true;
+    const step = () => {
+      if (!guardSrc || Date.now() >= guardUntil) { guardLoop = false; return; }
+      showOnViewer(guardSrc);
+      showEverywhere(guardId, guardSrc);
+      suppressStale();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
 
   function hookMedia() {
     if (hookMedia.done) return;
@@ -899,6 +918,65 @@
     return imgs.length + backs > 0;
   }
 
+  // Живая замена фото везде на странице (галерея, профиль), а не только в
+  // просмотрщике. DNR-правило ломает только НОВЫЕ запросы, а уже отрисованные
+  // <img> с готовым src не перезапрашиваются — поэтому подменяем их вручную
+  // свежим blob'ом.
+  //
+  // Два уровня совпадения:
+  //   - точный: из URL достаётся полный id фото (photo<id> или ?z=photo<id>) —
+  //     сверяем его с id подмены;
+  //   - по владельцу: id не извлечь (чистая CDN-ссылка), совпадает owner. Это
+  //     опасно в сетке (у всех твоих фото один owner), поэтому владельца
+  //     применяем только если совпал РОВНО ОДИН элемент.
+  function ownerAbs(src) {
+    const o = L.ownerOf(src);
+    return o ? String(Math.abs(Number(o))) : null;
+  }
+  function classifyPhoto(src, id) {
+    if (!src) return null;
+    const pid = L.getPhotoIdFromUrl(src);
+    if (pid) return pid === id ? 'exact' : 'other';
+    const meAbs = String(Math.abs(Number(String(id).split('_')[0])));
+    return ownerAbs(src) === meAbs ? 'owner' : null;
+  }
+  function showEverywhere(id, src) {
+    if (!src || !id) return 0;
+    const targets = [];
+    for (const img of document.querySelectorAll('img')) {
+      const cur = img.currentSrc || img.src;
+      if (!cur || cur === src || !isPhotoUrl(cur)) continue;
+      const c = classifyPhoto(cur, id);
+      if (c) targets.push({ el: img, kind: c });
+    }
+    for (const el of document.querySelectorAll('[style*="background-image"],[style*="userapi"],[style*="vkuserphoto"],[style*="vkusercdn"],[style*="userphoto"]')) {
+      const bg = el.style.backgroundImage;
+      if (!bg || bg === 'none') continue;
+      const c = classifyPhoto(bg, id);
+      if (c) targets.push({ el, kind: c });
+    }
+    // Считаем «неизвестных» по владельцу: если их больше одного — это сетка
+    // разных твоих фото, подменяем только точные совпадения.
+    const ownerHits = targets.filter(t => t.kind === 'owner').length;
+    const allowOwnerFallback = ownerHits <= 1;
+    let n = 0;
+    for (const t of targets) {
+      if (t.kind === 'owner' && !allowOwnerFallback) continue;
+      const r = t.el.getBoundingClientRect();
+      if (r.width < 60 || r.height < 60) continue;
+      if (t.el.tagName === 'IMG') {
+        t.el.removeAttribute('srcset');
+        if (t.el.src !== src) { t.el.src = src; n++; }
+      } else {
+        if (t.el.dataset.vkpsSrc === src) continue;
+        t.el.dataset.vkpsSrc = src;
+        t.el.style.backgroundImage = 'url("' + src + '")';
+        n++;
+      }
+    }
+    return n;
+  }
+
   let holdFor = null;
   let holdGen = 0;
   let shownFor = null;
@@ -942,31 +1020,17 @@
     if (src) {
       setFreshBlob(src);
       ok = showOnViewer(src);
+      showEverywhere(id, src);
       suppressStale();
       for (let i = 0; i < 4; i++) {
         await new Promise(r => setTimeout(r, 200));
         if (gen !== holdGen) return false;
         ok = showOnViewer(src) || ok;
+        showEverywhere(id, src);
       }
     }
     clearTimeout(release);
-    if (src) {
-      guardSrc = src;
-      guardUntil = Date.now() + 6000;
-      if (!guardLoop) {
-        guardLoop = true;
-        const step = () => {
-          if (!guardSrc || Date.now() >= guardUntil) {
-            guardLoop = false;
-            return;
-          }
-          showOnViewer(guardSrc);
-          suppressStale();
-          requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      }
-    }
+    if (src) startGuard(src, id, 6000);
     if (gen === holdGen) {
       shownFor = id;
       holdOff();
@@ -977,7 +1041,16 @@
   function armFresh() {
     const id = getPhotoIdFromUrl();
     if (wasSwapped(id)) {
-      if (shownFor === id) return;
+      if (shownFor === id) {
+        // Уже подменено. Если вернулись из просмотрщика в галерею/профиль,
+        // отрисованные там <img> со старым src надо переназначить на свежий
+        // blob — иначе видно старое фото до F5.
+        if (freshBlob) {
+          showEverywhere(id, freshBlob);
+          startGuard(freshBlob, id, 1200);
+        }
+        return;
+      }
       ensureFresh(id);
     } else if (holdFor || shownFor) {
       holdFor = null;
