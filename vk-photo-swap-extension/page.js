@@ -436,6 +436,47 @@
     return new File([blob], 'photo.jpg', { type: 'image/jpeg' });
   }
 
+  // Средний цвет картинки, уменьшенной до 8×8 — грубый «отпечаток» для
+  // сравнения аватара с новым фото.
+  async function colorFingerprint(file) {
+    const bmp = await createImageBitmap(file);
+    const c = new OffscreenCanvas(8, 8);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(bmp, 0, 0, 8, 8);
+    bmp.close();
+    const d = ctx.getImageData(0, 0, 8, 8).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4;
+    return [r / n, g / n, b / n];
+  }
+
+  // Avатар устарел? Тянем photo_50 и сверяем цвет с новым фото. До 4 попыток
+  // с паузами — пересборка пресета на сервере занимает время.
+  async function avatarStale(jpeg) {
+    let avUrl = null;
+    try {
+      const uid = myId();
+      const u = await api('users.get', { user_ids: uid, fields: 'photo_50' });
+      avUrl = u && u[0] && u[0].photo_50;
+    } catch (e) { LOG('avatar check: users.get', e); }
+    if (!avUrl) return false;
+    let target;
+    try { target = await colorFingerprint(jpeg); } catch (e) { LOG('avatar check: fingerprint', e); return false; }
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const bust = avUrl + (avUrl.includes('?') ? '&' : '?') + 'vkps=' + Date.now();
+        const r = await origFetch(bust, { cache: 'no-store' });
+        const cur = await colorFingerprint(await r.blob());
+        const diff = Math.hypot(target[0] - cur[0], target[1] - cur[1], target[2] - cur[2]);
+        LOG('avatar check', attempt, 'diff', Math.round(diff));
+        if (diff < 40) return false;
+      } catch (e) { LOG('avatar check fetch', e); break; }
+      await new Promise(res => setTimeout(res, 2000));
+    }
+    return true;
+  }
+
   async function swap(photoId, file, box, mode) {
     setStatus('загружаю фото…');
     const uploadUrl = await getUploadUrl(photoId);
@@ -460,11 +501,20 @@
     LOG('savePhotoEditor ->', res);
     publishUrls(res);
 
-    // Второй шаг: обновляем аватар-пресет, чтобы VK перегенерил маленькие копии.
-    // savePhotoEditor обновляет основную копию, но аватар 50×50/100×100 может
-    // остаться от старого фото — тогда у всех видна заглушка.
+    // Второй шаг: убеждаемся, что аватар-пресет пересобран. savePhotoEditor
+    // обычно сам запускает пересборку, но иногда пресет зависает — тогда у
+    // всех видна заглушка. Сравниваем цвет текущего photo_50 с новым фото:
+    // совпал — всё обновилось само, не совпал — принудительно зовём
+    // saveOwnerPhoto (он создаёт копию фото, поэтому это только запасной путь).
     try {
       setStatus('обновляю аватар…');
+      const stale = await avatarStale(jpeg);
+      LOG('avatar stale?', stale);
+      if (!stale) {
+        toast('Аватар обновлён ✓');
+        return res;
+      }
+      setStatus('пересобираю аватар…');
       const avRes = await api('photos.getOwnerPhotoUploadServer', {});
       LOG('getOwnerPhotoUploadServer ->', JSON.stringify(avRes).slice(0, 300));
       // VK может вернуть vk.com/userapi.com — зеркалируем на .ru-домены,
@@ -507,7 +557,7 @@
           photo: avParsed.photo, server: avParsed.server, hash: avParsed.hash
         });
         LOG('saveOwnerPhoto ->', JSON.stringify(avSave).slice(0, 300));
-        toast('Аватар обновлён ✓');
+        toast('Аватар пересобран ✓');
       } else {
         let avHost = avUrl;
         try { avHost = new URL(avUrl).host; } catch (_) { /* ignore */ }
