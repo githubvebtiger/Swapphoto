@@ -137,8 +137,9 @@
   let freshBlob = null;
   // Что было у элемента до подмены на blob. При отзыве blob'а возвращаем
   // исходный src/фон — иначе аватар/миниатюра остаются с мёртвой ссылкой
-  // (битая картинка или плейсхолдер) до F5.
-  const prevSrc = new WeakMap();
+  // (битая картинка или плейсхолдер) до F5. Обычная Map (не WeakMap —
+  // WeakMap не итерируется), чистится при каждом восстановлении.
+  const prevSrc = new Map();
   function setFreshBlob(b) {
     if (freshBlob && freshBlob !== b) {
       URL.revokeObjectURL(freshBlob);
@@ -147,7 +148,7 @@
     freshBlob = b;
   }
   function restoreSwapped() {
-    for (const [el, prev] of prevSrc.entries()) {
+    for (const [el, prev] of prevSrc) {
       if (el.tagName === 'IMG') {
         if (el.src === freshBlob && prev.img) el.src = prev.img;
       } else {
