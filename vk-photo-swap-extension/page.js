@@ -1049,8 +1049,11 @@
         toast('шаг 1: открываю выбор файла…', 8000);
         pickFileSync().then(file => {
           toast(file ? ('шаг 2: файл выбран, ' + file.name) : 'шаг 2: файл не выбран (отмена)', 8000);
-          resolve(file ? { file, scale, size, maxSide } : null);
-        });
+          const out = file ? { file, scale, size, maxSide } : null;
+          toast('шаг 2б: резолвлю askOptions…', 8000);
+          resolve(out);
+          toast('шаг 2в: resolve вызван', 8000);
+        }).catch(e => toast('шаг 2 ОШИБКА: ' + e.message, 8000));
       };
       // Две сворачиваемые настройки: ссылка показывает текущее значение
       const frameNames = { none: 'как есть', fill: 'растянуть', blur: 'размытый фон', fit: 'белые поля' };
@@ -1113,7 +1116,10 @@
     } catch (_) { return null; }
   }
 
+  let runGen = 0;
   async function run() {
+    const myGen = ++runGen;
+    toast('шаг 0: run() #' + myGen + ' запущен', 8000);
     if (!enabled) {
       try { enabled = localStorage.getItem('vkps-enabled') !== '0'; } catch (_) {}
       if (!enabled) return;
@@ -1137,7 +1143,7 @@
     const size = await originalSize(id);
     const savedOrig = await idbGet('orig:' + id);
     const opts = await askOptions(size, !!savedOrig);
-    toast('шаг 3: диалог закрыт, opts=' + (opts ? (opts.restore ? 'restore' : 'file=' + (opts.file && opts.file.name)) : 'null'), 8000);
+    toast('шаг 3: run #' + myGen + ' проснулся после askOptions, opts=' + (opts ? (opts.restore ? 'restore' : 'file=' + (opts.file && opts.file.name)) : 'null'), 8000);
     if (!opts) return;
     let file;
     if (opts.restore) {
