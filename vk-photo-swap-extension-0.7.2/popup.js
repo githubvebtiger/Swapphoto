@@ -12,13 +12,13 @@ async function loadList() {
   const box = $('#list');
   const tab = await activeTab();
   if (!tab || !isVk(tab.url)) {
-    box.innerHTML = '<div class="note">Открой vk.ru, чтобы увидеть список подменённых фото.</div>';
+    box.innerHTML = '<div class="note">Открой страницу VK, чтобы увидеть список подменённых фото.</div>';
     return;
   }
   const r = await chrome.tabs.sendMessage(tab.id, { type: 'get-swapped' }).catch(() => null);
   const ids = (r && r.ids) || [];
   if (!ids.length) {
-    box.innerHTML = '<div class="note">На этой вкладке пока ничего не подменено.</div>';
+    box.innerHTML = '<div class="note">Пока ничего не подменено.</div>';
     return;
   }
   box.innerHTML = '';

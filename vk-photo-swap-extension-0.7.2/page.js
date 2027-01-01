@@ -417,7 +417,7 @@
   }
 
   async function swap(photoId, file, box, mode) {
-    setStatus('загрузка…');
+    setStatus('загружаю фото…');
     const uploadUrl = await getUploadUrl(photoId);
     const jpeg = await uploadBody(file, box, mode);
     let text = '';
@@ -435,7 +435,7 @@
       throw new Error('Странный ответ upload: ' + text.slice(0, 300));
     }
 
-    setStatus('сохранение…');
+    setStatus('сохраняю на сервере…');
     const res = await api('photos.savePhotoEditor', { response_json: text, photo: photoId });
     LOG('savePhotoEditor ->', res);
     publishUrls(res);
@@ -492,7 +492,7 @@
   function setStatus(s) {
     const b = document.getElementById(BTN_ID);
     if (!b) return;
-    const label = s ? `Подменить: ${s}` : 'Подменить';
+    const label = s ? `Подменить — ${s}` : 'Подменить';
     const leaves = [...b.querySelectorAll('span')].filter(el => !el.children.length);
     if (!leaves.length) {
       b.textContent = label;
@@ -706,8 +706,8 @@
     const a = document.createElement('a');
     a.id = BTN_ID;
     a.href = '#';
-    a.textContent = 'Подменить';
-    a.title = 'Подменить это фото (Alt+Shift+P)';
+    a.textContent = 'Подменить фото';
+    a.title = 'Заменить это фото другим (Alt+Shift+P)';
     a.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:2147483646;' +
       'padding:10px 18px;border-radius:22px;background:#447bba;color:#fff;' +
       'font:600 14px/1 -apple-system,Segoe UI,sans-serif;text-decoration:none;' +
@@ -1089,28 +1089,32 @@
       box.style.cssText = 'background:#fff;color:#000;border-radius:12px;padding:20px;width:440px;max-width:92vw;font:14px/1.4 -apple-system,Segoe UI,sans-serif;';
       const sizeText = size ? (size.w + '×' + size.h) : 'не удалось прочитать';
       box.innerHTML = ''
-        + '<div style="font-size:18px;font-weight:700;text-align:center;margin-bottom:14px;">Подменить фотографию</div>'
-        + '<label style="display:flex;gap:12px;align-items:center;margin-bottom:10px;">'
-        + '<span style="flex:1">Размер нового фото</span>'
-        + '<select id="vkps-scale" style="padding:6px 8px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
-        + '<option value="none" selected>Родные пропорции (как обычная загрузка)</option>'
-        + '<option value="fill">Старый размер, заполнить (обрезать края)</option>'
-        + '<option value="blur">Старый размер, размытый фон</option>'
-        + '<option value="fit">Старый размер, белые поля</option>'
-        + '</select></label>'
-        + '<label style="display:flex;gap:12px;align-items:center;">'
-        + '<span style="flex:1">Максимальная сторона нового фото</span>'
-        + '<select id="vkps-maxside" style="padding:6px 8px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
-        + '<option value="2560" selected>2560 px (быстрее)</option>'
-        + '<option value="3840">3840 px</option>'
-        + '<option value="8192">8192 px (максимум)</option>'
+        + '<div style="font-size:18px;font-weight:700;text-align:center;margin-bottom:6px;">Подменить фотографию</div>'
+        + '<div style="text-align:center;color:#626d7a;margin-bottom:16px;">Выбери новое фото на компьютере — оно заменит это. Лайки и комментарии останутся.</div>'
+        + '<label style="display:block;margin-bottom:12px;">'
+        + '<span style="display:block;font-weight:600;margin-bottom:4px;">Как вписать новое фото</span>'
+        + '<select id="vkps-scale" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
+        + '<option value="none" selected>Как есть — без изменения формы</option>'
+        + '<option value="fill">Растянуть на старый размер (края обрежутся)</option>'
+        + '<option value="blur">Вписать + размытый фон по бокам</option>'
+        + '<option value="fit">Вписать + белые поля по бокам</option>'
         + '</select>'
+        + '<span style="display:block;color:#626d7a;margin-top:4px;">«Как есть» — фото будет выглядеть как обычно загруженное. Остальные режимы сохраняют размер старого кадра.</span>'
         + '</label>'
-        + '<div style="text-align:center;margin:14px 0;">Исходный размер: ' + sizeText + '</div>'
+        + '<label style="display:block;margin-bottom:12px;">'
+        + '<span style="display:block;font-weight:600;margin-bottom:4px;">Качество</span>'
+        + '<select id="vkps-maxside" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
+        + '<option value="2560" selected>Обычное — грузится быстро</option>'
+        + '<option value="3840">Хорошее</option>'
+        + '<option value="8192">Максимальное — как с хорошей камеры</option>'
+        + '</select>'
+        + '<span style="display:block;color:#626d7a;margin-top:4px;">Сколько пикселей оставить по длинной стороне. Больше — лучше в зуме, но дольше грузится. VK принимает максимум 8192.</span>'
+        + '</label>'
+        + '<div style="text-align:center;color:#626d7a;margin-bottom:14px;">Размер этого фото: ' + sizeText + '</div>'
         + '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">'
         + '<button type="button" id="vkps-cancel" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Отмена</button>'
-        + (hasOrig ? '<button type="button" id="vkps-restore" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Вернуть оригинал</button>' : '')
-        + '<button type="button" id="vkps-go" style="padding:8px 16px;border:0;border-radius:8px;background:#447bba;color:#fff;cursor:pointer;">Обзор</button>'
+        + (hasOrig ? '<button type="button" id="vkps-restore" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Вернуть первое фото</button>' : '')
+        + '<button type="button" id="vkps-go" style="padding:8px 16px;border:0;border-radius:8px;background:#447bba;color:#fff;cursor:pointer;">Выбрать фото</button>'
         + '</div>';
       wrap.appendChild(box);
       document.documentElement.appendChild(wrap);
@@ -1166,12 +1170,12 @@
     }
     if (!await ensureToken()) {
       setStatus('');
-      toast('Не удалось получить токен. Обнови страницу VK (нужно быть залогиненным) и попробуй снова.', 6000);
+      toast('VK не выдал ключ для загрузки. Обнови страницу (нужно быть залогиненным) и попробуй снова.', 6000);
       return;
     }
     const id = detectPhotoId();
     if (!id) {
-      toast('Не удалось определить ID фото. Открой фото в просмотрщике или редакторе и попробуй снова.', 6000);
+      toast('Не понял, какое это фото. Открой его в просмотрщике (щёлкни по фото) и попробуй снова.', 6000);
       return;
     }
     if (!isOwn(id)) {
@@ -1205,11 +1209,11 @@
       const shown = await ensureFresh(id, saved, old && old.hash);
       if (!shown) {
         setStatus('');
-        toast('На сервере сохранено, но ВК ещё отдал старое превью. Обнови страницу.', 6000);
+        toast('Фото уже заменено на сервере, но ВК ещё показывает старое. Обнови страницу (F5) — появится новое.', 6000);
         return;
       }
       setStatus('готово');
-      toast(opts.restore ? 'Оригинал восстановлен' : 'Фото подменено');
+      toast(opts.restore ? 'Первое фото вернулось на место' : 'Готово — фото заменено');
     } catch (e) {
       console.error('[VK Photo Swap]', e);
       toast('Ошибка: ' + e.message, 6000);
