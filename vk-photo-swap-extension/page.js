@@ -779,12 +779,22 @@
     });
   }
 
-  function pickFile() {
+
+  // Клик по «Выбрать фото» открывает системный диалог СРАЗУ (синхронно),
+  // а не после возврата из askOptions — иначе теряется user-activation
+  // и Chrome не даёт открыть выбор файла.
+  let pendingPick = null;
+  function pickFileSync() {
+    if (pendingPick) pendingPick.remove();
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    document.documentElement.appendChild(inp);
+    pendingPick = inp;
     return new Promise(resolve => {
-      const inp = document.createElement('input');
-      inp.type = 'file';
-      inp.accept = 'image/*';
-      inp.onchange = () => resolve(inp.files[0] || null);
+      const done = f => { pendingPick = null; inp.remove(); resolve(f || null); };
+      inp.onchange = () => done(inp.files[0]);
+      inp.oncancel = () => done(null);
       inp.click();
     });
   }
@@ -1118,16 +1128,20 @@
         + '</div>';
       wrap.appendChild(box);
       document.documentElement.appendChild(wrap);
-      const close = (v) => { wrap.remove(); resolve(v); };
+      let settled = false;
+      const close = (v) => { if (settled) return; settled = true; wrap.remove(); resolve(v); };
       wrap.addEventListener('click', e => { if (e.target === wrap) close(null); });
       box.querySelector('#vkps-cancel').onclick = () => close(null);
       const restore = box.querySelector('#vkps-restore');
       if (restore) restore.onclick = () => close({ restore: true, size });
-      box.querySelector('#vkps-go').onclick = () => close({
-        scale: box.querySelector('#vkps-scale').value || 'none',
-        size,
-        maxSide: Number(box.querySelector('#vkps-maxside').value) || 2560,
-      });
+      // Открываем выбор файла синхронно из клика, потом закрываем диалог
+      box.querySelector('#vkps-go').onclick = () => {
+        const scale = box.querySelector('#vkps-scale').value || 'none';
+        const maxSide = Number(box.querySelector('#vkps-maxside').value) || 2560;
+        settled = true;
+        wrap.remove();
+        pickFileSync().then(file => resolve(file ? { file, scale, size, maxSide } : null));
+      };
       // Две сворачиваемые настройки: ссылка показывает текущее значение
       const frameNames = { none: 'как есть', fill: 'растянуть', blur: 'размытый фон', fit: 'белые поля' };
       const qNames = { 2560: 'обычное', 3840: 'хорошее', 8192: 'максимальное' };
@@ -1218,8 +1232,9 @@
     if (opts.restore) {
       file = new File([savedOrig], 'original.jpg', { type: 'image/jpeg' });
     } else {
+      // opts.file уже выбран в askOptions (синхронный клик по «Выбрать фото»)
       maxSide = opts.maxSide || 2560;
-      file = await pickFile();
+      file = opts.file;
       if (!file) return;
     }
     const old = await currentHash();
