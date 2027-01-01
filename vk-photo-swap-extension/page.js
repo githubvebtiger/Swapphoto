@@ -140,10 +140,14 @@
   // (битая картинка или плейсхолдер) до F5. Обычная Map (не WeakMap —
   // WeakMap не итерируется), чистится при каждом восстановлении.
   const prevSrc = new Map();
+  let revokeTimer = null;
   function setFreshBlob(b) {
     if (freshBlob && freshBlob !== b) {
-      URL.revokeObjectURL(freshBlob);
+      const old = freshBlob;
       restoreSwapped();
+      // Откладываем revoke — VK/React может асинхронно вернуть blob в src
+      clearTimeout(revokeTimer);
+      revokeTimer = setTimeout(() => { URL.revokeObjectURL(old); revokeTimer = null; }, 3000);
     }
     freshBlob = b;
   }
@@ -200,7 +204,10 @@
           this.dataset.vkpsStale = '1';
           this.style.setProperty('visibility', 'hidden', 'important');
           if (freshBlob) {
-            if (!prevSrc.has(this)) prevSrc.set(this, { img: srcDesc.get.call(this) });
+            const cur = srcDesc.get.call(this);
+            if (!cur.startsWith('blob:') && !prevSrc.has(this)) {
+              prevSrc.set(this, { img: cur });
+            }
             srcDesc.set.call(this, freshBlob);
             this.style.removeProperty('visibility');
             return;
@@ -217,7 +224,10 @@
         if (n === 'src' && isPhotoUrl(String(value))) {
           this.style.setProperty('visibility', 'hidden', 'important');
           if (freshBlob) {
-            if (!prevSrc.has(this)) prevSrc.set(this, { img: srcDesc.get.call(this) });
+            const cur = srcDesc.get.call(this);
+            if (!cur.startsWith('blob:') && !prevSrc.has(this)) {
+              prevSrc.set(this, { img: cur });
+            }
             return origSet.call(this, 'src', freshBlob);
           }
         }
