@@ -147,7 +147,7 @@
     freshBlob = b;
   }
   function restoreSwapped() {
-    for (const [el, prev] of prevSrc) {
+    for (const [el, prev] of prevSrc.entries()) {
       if (el.tagName === 'IMG') {
         if (el.src === freshBlob && prev.img) el.src = prev.img;
       } else {
