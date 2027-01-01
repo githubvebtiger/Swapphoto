@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VK Photo Swap",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "description": "Подмена своего фото во ВКонтакте. Обходит кэш картинки.",
   "permissions": ["storage", "declarativeNetRequest", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
@@ -37,6 +37,7 @@
   ],
   "action": {
     "default_title": "VK Photo Swap",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icon16.png",
       "48": "icon48.png",

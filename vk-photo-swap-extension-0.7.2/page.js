@@ -4,8 +4,14 @@
 
   const API_BASE = 'https://web.api.vk.ru/method/';
   const API_QS = 'v=5.291&client_id=6287487&vk_platform=web2';
-  const MAX_SIDE = 2560;
-  const LOG = (...a) => console.log('[VK Photo Swap]', ...a);
+  let maxSide = 2560;
+  let DEBUG = false;
+  let enabled = true;
+  try {
+    DEBUG = localStorage.getItem('vkps-debug') === '1';
+    enabled = localStorage.getItem('vkps-enabled') !== '0';
+  } catch (_) { /* ignore */ }
+  const LOG = (...a) => { if (DEBUG) console.log('[VK Photo Swap]', ...a); };
 
   let TOKEN = null;
   let USER_ID = null;
@@ -27,6 +33,55 @@
 
   function wasSwapped(id) {
     return !!id && readSwapped().includes(id);
+  }
+
+  // ---------- IndexedDB: свежие и оригинальные картинки ----------
+  // fresh:<id>  — новое фото (мгновенный показ при перезагрузке),
+  // orig:<id>   — оригинал до первой подмены (кнопка «Вернуть оригинал»).
+  function idbOpen() {
+    return new Promise((resolve, reject) => {
+      const rq = indexedDB.open('vkps', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('blobs');
+      rq.onsuccess = () => resolve(rq.result);
+      rq.onerror = () => reject(rq.error);
+    });
+  }
+
+  async function idbGet(key) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((resolve, reject) => {
+        const rq = db.transaction('blobs', 'readonly').objectStore('blobs').get(key);
+        rq.onsuccess = () => { db.close(); resolve(rq.result || null); };
+        rq.onerror = () => { db.close(); reject(rq.error); };
+      });
+    } catch (_) { return null; }
+  }
+
+  async function idbSet(key, blob) {
+    try {
+      const db = await idbOpen();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('blobs', 'readwrite');
+        tx.objectStore('blobs').put(blob, key);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      });
+    } catch (_) { /* ignore */ }
+  }
+
+  // Нетблокирующий тост вместо alert()
+  function toast(msg, ms) {
+    const old = document.getElementById('vkps-toast');
+    if (old) old.remove();
+    const t = document.createElement('div');
+    t.id = 'vkps-toast';
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483647;' +
+      'background:rgba(0,0,0,.85);color:#fff;padding:10px 16px;border-radius:10px;' +
+      'font:14px/1.4 -apple-system,Segoe UI,sans-serif;max-width:80vw;text-align:center;';
+    document.documentElement.appendChild(t);
+    setTimeout(() => t.remove(), ms || 4500);
   }
 
   function installHoldCss() {
@@ -87,9 +142,13 @@
   }
 
   let freshBlob = null;
+  function setFreshBlob(b) {
+    if (freshBlob && freshBlob !== b) URL.revokeObjectURL(freshBlob);
+    freshBlob = b;
+  }
   let guardSrc = null;
   let guardUntil = 0;
-  let guardStarted = false;
+  let guardLoop = false;
 
   function hookMedia() {
     if (hookMedia.done) return;
@@ -153,8 +212,8 @@
   }
 
   // ---------- ответы сайта: карта url -> photo id ----------
-  function extractPhotos(obj) {
-    if (!obj || typeof obj !== 'object') return;
+  function extractPhotos(obj, depth) {
+    if (!obj || typeof obj !== 'object' || (depth || 0) > 6) return;
     // типичный объект фото
     if (typeof obj.id === 'number' && typeof obj.owner_id === 'number' &&
         (Array.isArray(obj.sizes) || obj.url || Object.keys(obj).some(k => k.startsWith('photo_')))) {
@@ -170,14 +229,15 @@
       for (const u of urls) {
         try {
           const path = new URL(u).pathname;
+          if (urlToPhoto.size > 500) urlToPhoto.delete(urlToPhoto.keys().next().value);
           urlToPhoto.set(path, photoId);
         } catch (_) { /* ignore */ }
       }
     }
     if (Array.isArray(obj)) {
-      for (const item of obj) extractPhotos(item);
+      for (const item of obj) extractPhotos(item, (depth || 0) + 1);
     } else {
-      for (const v of Object.values(obj)) extractPhotos(v);
+      for (const v of Object.values(obj)) extractPhotos(v, (depth || 0) + 1);
     }
   }
 
@@ -187,7 +247,7 @@
       if (typeof t === 'string' && t.length > 20) TOKEN = t;
       const uid = json && json.data && json.data.user_id;
       if (uid) USER_ID = Number(uid);
-      extractPhotos(json);
+      extractPhotos(json, 0);
     } catch (_) { /* ignore */ }
   }
 
@@ -288,7 +348,7 @@
       w = Math.max(1, Math.round(box.w * k));
       h = Math.max(1, Math.round(box.h * k));
     } else {
-      const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+      const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
       w = Math.max(1, Math.round(bmp.width * k));
       h = Math.max(1, Math.round(bmp.height * k));
     }
@@ -297,7 +357,11 @@
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(bmp, 0, 0, w, h);
+    // Вписываем с сохранением пропорций (белые поля), а не растягиваем
+    const s = Math.min(w / bmp.width, h / bmp.height);
+    const dw = bmp.width * s;
+    const dh = bmp.height * s;
+    ctx.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh);
     if (bmp.close) bmp.close();
     return await new Promise((res, rej) =>
       c.toBlob(b => (b ? res(b) : rej(new Error('toBlob вернул null'))), 'image/jpeg', 0.95));
@@ -326,7 +390,7 @@
     if (!box && jpeg) {
       try {
         const bmp = await createImageBitmap(file);
-        const ok = bmp.width > 0 && bmp.height > 0 && bmp.width <= MAX_SIDE && bmp.height <= MAX_SIDE;
+        const ok = bmp.width > 0 && bmp.height > 0 && bmp.width <= maxSide && bmp.height <= maxSide;
         if (bmp.close) bmp.close();
         if (ok) return new File([file], 'photo.jpg', { type: 'image/jpeg' });
       } catch (_) { /* fall through */ }
@@ -467,6 +531,34 @@
     return bar.getAttribute('data-testid') === 'photo_viewer_mobile_header' || bar.classList.contains('MediaViewHeader');
   }
 
+  // Поиск панели без единой подписи и знакомого класса: берём само фото,
+  // поднимаемся до контейнера просмотрщика и ищем в нём низкую полосу
+  // с 2+ видимыми кнопками. Работает при любом редизайне VK.
+  function findActionBarStructural() {
+    const img = mainViewerImgs()[0];
+    if (!img) return null;
+    let viewer = img.parentElement;
+    for (let i = 0; i < 15 && viewer && viewer !== document.body; i++) {
+      const r = viewer.getBoundingClientRect();
+      if (r.width >= innerWidth * 0.6 && r.height >= innerHeight * 0.6) break;
+      viewer = viewer.parentElement;
+    }
+    if (!viewer || viewer === document.body) return null;
+    const candidates = [];
+    for (const el of viewer.querySelectorAll('div, header, footer, nav')) {
+      if (el.contains(img)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height <= 0 || r.height > 160 || r.width < 120) continue;
+      const btns = [...el.querySelectorAll('button, a, [role="button"]')].filter(isVisible);
+      if (btns.length < 2) continue;
+      candidates.push({ el, btns: btns.length, area: r.width * r.height });
+    }
+    if (!candidates.length) return null;
+    // Самая внутренняя (меньшая по площади) полоса с минимальным числом кнопок
+    candidates.sort((a, b) => a.btns - b.btns || a.area - b.area);
+    return candidates[0].el;
+  }
+
   function findActionBar() {
     const media = document.querySelector('header.MediaViewHeader');
     if (isVisible(media)) return media;
@@ -482,7 +574,11 @@
     );
     if (isVisible(old)) return old;
 
-    const labels = ['Поделиться', 'Удалить', 'Ещё'];
+    const structural = findActionBarStructural();
+    if (structural) return structural;
+
+    // Русские и английские подписи кнопок панели действий
+    const labels = ['Поделиться', 'Share', 'Удалить', 'Delete', 'Ещё', 'More'];
     const hits = [];
     for (const el of document.querySelectorAll('a, button, span, div')) {
       if (el.childElementCount > 3) continue;
@@ -490,27 +586,30 @@
       const hit = labels.find(l => text === l || text === l + l);
       if (hit && isVisible(el)) hits.push(el);
     }
-    const share = hits.find(el => el.textContent.includes('Поделиться'));
+    const share = hits.find(el => /Поделиться|Share/i.test(el.textContent));
     if (!share) return null;
     let node = share;
     for (let i = 0; i < 10 && node.parentElement; i++) {
       node = node.parentElement;
       const text = node.textContent;
-      if (labels.every(l => text.includes(l)) && node.getBoundingClientRect().height < 160) return node;
+      const hasDel = text.includes('Удалить') || text.includes('Delete');
+      const hasMore = text.includes('Ещё') || text.includes('ещё') || text.includes('More');
+      if (hasDel && hasMore && node.getBoundingClientRect().height < 160) return node;
     }
     return null;
   }
 
   function findVkuiBar() {
-    const need = ['Поделиться', 'Удалить', 'Ещё'];
     let best = null;
     let bestArea = Infinity;
-    for (const share of document.querySelectorAll('[title="Поделиться"]')) {
+    for (const share of document.querySelectorAll('[title="Поделиться"], [title="Share"]')) {
       if (!isVisible(share)) continue;
       let node = share.parentElement;
       for (let i = 0; i < 10 && node && node !== document.body; i++, node = node.parentElement) {
-        const titles = new Set([...node.querySelectorAll('[title]')].map(el => el.getAttribute('title')));
-        if (!need.every(l => titles.has(l))) continue;
+        const titles = [...node.querySelectorAll('[title]')].map(el => el.getAttribute('title') || '');
+        const hasDel = titles.some(t => /Удалить|Delete/i.test(t));
+        const hasMore = titles.some(t => /Ещё|ещё|More/i.test(t));
+        if (!hasDel || !hasMore) continue;
         const r = node.getBoundingClientRect();
         if (r.width < 40 || r.height < 8) continue;
         const area = r.width * r.height;
@@ -525,7 +624,7 @@
   }
 
   function attachVkui(bar) {
-    const titles = [...bar.querySelectorAll('[title="Удалить"]')].filter(isVisible);
+    const titles = [...bar.querySelectorAll('[title="Удалить"], [title="Delete"]')].filter(isVisible);
     const titleEl = titles.find(el => {
       const btn = el.closest('button');
       return btn && !btn.querySelector('svg');
@@ -554,9 +653,10 @@
 
   function attachButton(bar) {
     if (attachVkui(bar)) return;
-    const sample = [...bar.querySelectorAll('a, button, span, div')].find(el =>
-      ['Поделиться', 'Удалить', 'Ещё'].includes(el.textContent.replace(/\s+/g, ' ').trim())
-    ) || bar.querySelector('a, button');
+    const sample = [...bar.querySelectorAll('a, button, span, div')].find(el => {
+      const t = el.textContent.replace(/\s+/g, ' ').trim();
+      return t.length < 20 && /Поделиться|Share|Удалить|Delete|Ещё|More/i.test(t);
+    }) || bar.querySelector('a, button');
     const a = document.createElement('a');
     a.id = BTN_ID;
     a.href = '#';
@@ -583,23 +683,47 @@
     else bar.appendChild(a);
   }
 
+  // Последний рубеж: если панель действий не найдена вовсе,
+  // кнопка живёт отдельной пилюлей в углу экрана.
+  function attachFloating() {
+    const a = document.createElement('a');
+    a.id = BTN_ID;
+    a.href = '#';
+    a.textContent = 'Подменить';
+    a.title = 'Подменить это фото (Alt+Shift+P)';
+    a.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:2147483646;' +
+      'padding:10px 18px;border-radius:22px;background:#447bba;color:#fff;' +
+      'font:600 14px/1 -apple-system,Segoe UI,sans-serif;text-decoration:none;' +
+      'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35);';
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      run();
+    });
+    document.documentElement.appendChild(a);
+  }
+
   let askedId = false;
   function syncButton() {
     const bar = findActionBar();
     const existing = document.getElementById(BTN_ID);
     const openId = getPhotoIdFromUrl();
-    if (!myId() && openId && bar && !askedId) {
-      askedId = true;
-      ensureToken().then(syncButton);
-    }
-    if (!bar || !isOwn(openId)) {
+    if (!enabled) {
       if (existing) existing.remove();
       return;
     }
-    if (existing && bar.contains(existing)) return;
+    if (!myId() && openId && !askedId) {
+      askedId = true;
+      ensureToken().then(syncButton);
+    }
+    if (!isOwn(openId)) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing && bar && bar.contains(existing)) return;
     if (existing) existing.remove();
-    attachButton(bar);
-    armFresh();
+    if (bar) attachButton(bar);
+    else attachFloating();
   }
 
   function mountUI() {
@@ -719,7 +843,8 @@
       const d = await crypto.subtle.digest('SHA-256', buf);
       hash = [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
     } catch (_) { /* ignore */ }
-    return { hash, url: URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })) };
+    const blob = new Blob([buf], { type: 'image/jpeg' });
+    return { hash, blob, url: URL.createObjectURL(blob) };
   }
 
   async function photoRemoteUrl(photoId, saveRes) {
@@ -811,7 +936,7 @@
   }
 
   function showOnViewer(src) {
-    freshBlob = src;
+    setFreshBlob(src);
     const imgs = mainViewerImgs();
     for (const img of imgs) {
       img.removeAttribute('srcset');
@@ -848,7 +973,7 @@
   async function ensureFresh(id, saveRes, avoidHash) {
     if (saveRes) shownFor = null;
     if (!wasSwapped(id)) {
-      freshBlob = null;
+      setFreshBlob(null);
       shownFor = null;
       holdOff();
       holdFor = null;
@@ -858,7 +983,7 @@
     if (holdFor === id && !saveRes) return true;
     const gen = ++holdGen;
     holdFor = id;
-    freshBlob = null;
+    setFreshBlob(null);
     const release = setTimeout(() => {
       if (gen === holdGen) holdOff();
     }, 6000);
@@ -866,14 +991,23 @@
     try {
       if (!TOKEN || !USER_ID) await ensureToken();
       if (gen !== holdGen) return false;
-      src = await serverPreview(id, saveRes || null, avoidHash || null);
+      // Быстрый путь: новый blob из IndexedDB — показ без сети
+      if (!saveRes) {
+        const cached = await idbGet('fresh:' + id);
+        if (cached) src = URL.createObjectURL(cached);
+      }
+      if (!src) src = await serverPreview(id, saveRes || null, avoidHash || null);
+      // После успешной подмены сохраняем свежий blob для будущих перезагрузок
+      if (src && saveRes) {
+        try { idbSet('fresh:' + id, await (await fetch(src)).blob()); } catch (_) { /* ignore */ }
+      }
     } catch (e) {
       LOG('fresh', e);
     }
     if (gen !== holdGen) return false;
     let ok = false;
     if (src) {
-      freshBlob = src;
+      setFreshBlob(src);
       ok = showOnViewer(src);
       suppressStale();
       for (let i = 0; i < 4; i++) {
@@ -886,13 +1020,15 @@
     if (src) {
       guardSrc = src;
       guardUntil = Date.now() + 6000;
-      if (!guardStarted) {
-        guardStarted = true;
+      if (!guardLoop) {
+        guardLoop = true;
         const step = () => {
-          if (guardSrc && Date.now() < guardUntil) {
-            showOnViewer(guardSrc);
-            suppressStale();
+          if (!guardSrc || Date.now() >= guardUntil) {
+            guardLoop = false;
+            return;
           }
+          showOnViewer(guardSrc);
+          suppressStale();
           requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
@@ -914,7 +1050,7 @@
       holdFor = null;
       shownFor = null;
       holdGen++;
-      freshBlob = null;
+      setFreshBlob(null);
       guardSrc = null;
       guardUntil = 0;
       holdOff();
@@ -927,7 +1063,7 @@
     return { w: img.naturalWidth, h: img.naturalHeight };
   }
 
-  function askOptions(size) {
+  function askOptions(size, hasOrig) {
     return new Promise(resolve => {
       const wrap = document.createElement('div');
       wrap.id = 'vkps-dialog';
@@ -938,12 +1074,21 @@
       box.innerHTML = ''
         + '<div style="font-size:18px;font-weight:700;text-align:center;margin-bottom:14px;">Подменить фотографию</div>'
         + '<label style="display:flex;gap:12px;align-items:flex-start;background:#f0f2f5;border-radius:10px;padding:12px;cursor:pointer;">'
-        + '<span style="flex:1"><b>Подогнать новое фото под размер старого</b><br><span style="color:#626d7a">Если пропорции сильно отличаются, картинка растянется.</span></span>'
+        + '<span style="flex:1"><b>Подогнать новое фото под размер старого</b><br><span style="color:#626d7a">Пропорции сохраняются, недостающее место — белые поля.</span></span>'
         + '<input id="vkps-fit" type="checkbox" checked style="width:18px;height:18px;margin-top:2px;flex:0 0 auto;">'
         + '</label>'
+        + '<label style="display:flex;gap:12px;align-items:center;margin-top:10px;">'
+        + '<span style="flex:1">Максимальная сторона нового фото</span>'
+        + '<select id="vkps-maxside" style="padding:6px 8px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
+        + '<option value="2560" selected>2560 px (быстрее)</option>'
+        + '<option value="3840">3840 px</option>'
+        + '<option value="8192">8192 px (максимум)</option>'
+        + '</select>'
+        + '</label>'
         + '<div style="text-align:center;margin:14px 0;">Исходный размер: ' + sizeText + '</div>'
-        + '<div style="display:flex;gap:8px;justify-content:center;">'
+        + '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">'
         + '<button type="button" id="vkps-cancel" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Отмена</button>'
+        + (hasOrig ? '<button type="button" id="vkps-restore" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Вернуть оригинал</button>' : '')
         + '<button type="button" id="vkps-go" style="padding:8px 16px;border:0;border-radius:8px;background:#447bba;color:#fff;cursor:pointer;">Обзор</button>'
         + '</div>';
       wrap.appendChild(box);
@@ -951,9 +1096,12 @@
       const close = (v) => { wrap.remove(); resolve(v); };
       wrap.addEventListener('click', e => { if (e.target === wrap) close(null); });
       box.querySelector('#vkps-cancel').onclick = () => close(null);
+      const restore = box.querySelector('#vkps-restore');
+      if (restore) restore.onclick = () => close({ restore: true, size });
       box.querySelector('#vkps-go').onclick = () => close({
         fit: box.querySelector('#vkps-fit').checked,
         size,
+        maxSide: Number(box.querySelector('#vkps-maxside').value) || 2560,
       });
     });
   }
@@ -986,19 +1134,23 @@
     try {
       const got = await loadPhoto(url);
       URL.revokeObjectURL(got.url);
-      return got.hash;
+      return { hash: got.hash, blob: got.blob };
     } catch (_) { return null; }
   }
 
   async function run() {
+    if (!enabled) {
+      try { enabled = localStorage.getItem('vkps-enabled') !== '0'; } catch (_) {}
+      if (!enabled) return;
+    }
     if (!await ensureToken()) {
       setStatus('');
-      alert('Не удалось получить токен. Обнови страницу VK (нужно быть залогиненным) и попробуй снова.');
+      toast('Не удалось получить токен. Обнови страницу VK (нужно быть залогиненным) и попробуй снова.', 6000);
       return;
     }
     const id = detectPhotoId();
     if (!id) {
-      alert('Не удалось автоматически определить ID фото.\nОткройте фото (просмотрщик или редактор) и попробуйте снова.');
+      toast('Не удалось определить ID фото. Открой фото в просмотрщике или редакторе и попробуй снова.', 6000);
       return;
     }
     if (!isOwn(id)) {
@@ -1008,31 +1160,86 @@
     }
     LOG('detected photo id:', id);
     const size = await originalSize(id);
-    const opts = await askOptions(size);
+    const savedOrig = await idbGet('orig:' + id);
+    const opts = await askOptions(size, !!savedOrig);
     if (!opts) return;
-    const file = await pickFile();
-    if (!file) return;
-    const oldHash = await currentHash();
+    let file;
+    if (opts.restore) {
+      file = new File([savedOrig], 'original.jpg', { type: 'image/jpeg' });
+    } else {
+      maxSide = opts.maxSide || 2560;
+      file = await pickFile();
+      if (!file) return;
+    }
+    const old = await currentHash();
     try {
-      const saved = await swap(id, file, opts.fit ? opts.size : null);
+      // Сохраняем оригинал до первой подмены, чтобы потом можно было вернуть
+      if (!opts.restore && old && old.blob && !savedOrig) idbSet('orig:' + id, old.blob);
+      const saved = await swap(id, file, (opts.restore || !opts.fit) ? null : opts.size);
       rememberSwap(id);
       holdFor = null;
-      const shown = await ensureFresh(id, saved, oldHash);
+      const shown = await ensureFresh(id, saved, old && old.hash);
       if (!shown) {
         setStatus('');
-        alert('На сервере сохранено, но ВК ещё отдал старое превью. Обнови страницу.');
+        toast('На сервере сохранено, но ВК ещё отдал старое превью. Обнови страницу.', 6000);
         return;
       }
       setStatus('готово');
+      toast(opts.restore ? 'Оригинал восстановлен' : 'Фото подменено');
     } catch (e) {
       console.error('[VK Photo Swap]', e);
-      alert('Ошибка: ' + e.message);
+      toast('Ошибка: ' + e.message, 6000);
     } finally {
       setTimeout(() => setStatus(''), 3000);
     }
   }
 
+  // ---------- сообщения от моста (popup: вкл/выкл, отладка, список) ----------
+  window.addEventListener('message', e => {
+    if (e.source !== window || !e.data || e.data.source !== 'vkps-bridge') return;
+    if (e.data.type === 'enabled') {
+      enabled = !!e.data.value;
+      try { localStorage.setItem('vkps-enabled', enabled ? '1' : '0'); } catch (_) { /* ignore */ }
+      if (!enabled) {
+        holdFor = null;
+        shownFor = null;
+        holdGen++;
+        setFreshBlob(null);
+        guardSrc = null;
+        guardUntil = 0;
+        holdOff();
+        const b = document.getElementById(BTN_ID);
+        if (b) b.remove();
+      } else {
+        syncButton();
+      }
+    } else if (e.data.type === 'debug') {
+      DEBUG = !!e.data.value;
+      try { localStorage.setItem('vkps-debug', DEBUG ? '1' : '0'); } catch (_) { /* ignore */ }
+    } else if (e.data.type === 'get-swapped') {
+      window.postMessage({
+        source: 'vkps-page', type: 'swapped-reply',
+        requestId: e.data.requestId, ids: readSwapped(),
+      }, '*');
+    } else if (e.data.type === 'clear-swapped') {
+      try { localStorage.removeItem(SWAPPED_KEY); } catch (_) { /* ignore */ }
+      holdFor = null;
+      shownFor = null;
+      holdGen++;
+      setFreshBlob(null);
+      guardSrc = null;
+      guardUntil = 0;
+      holdOff();
+      const b = document.getElementById(BTN_ID);
+      if (b) b.remove();
+    }
+  });
+
   installHoldCss();
+
+  // Ранний hold: если фото открыто уже подменённое — прячем старое сразу,
+  // до того как VK его отрисует (иначе мигалка при каждой перезагрузке).
+  if (enabled && wasSwapped(getPhotoIdFromUrl())) holdOn();
 
   if (document.body) mountUI();
   else document.addEventListener('DOMContentLoaded', mountUI);

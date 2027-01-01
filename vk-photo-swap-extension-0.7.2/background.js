@@ -31,6 +31,14 @@ async function install(map) {
   await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
 }
 
+// Последовательная установка правил: два параллельных вызова больше не
+// упираются в "duplicate rule id", т.к. второй ждёт первый.
+let installQueue = Promise.resolve();
+function queuedInstall(map) {
+  installQueue = installQueue.then(() => install(map), () => install(map));
+  return installQueue;
+}
+
 async function remember(urls) {
   const stamp = String(Date.now());
   const data = await chrome.storage.local.get('paths');
@@ -38,19 +46,34 @@ async function remember(urls) {
   for (const u of urls || []) {
     try {
       const path = new URL(u).pathname;
-      if (path && path.length > 8) map[path] = stamp;
+      // delete+set переносит обновлённый путь в конец, чтобы обрезка
+      // до 40 выкидывала действительно старые записи.
+      if (path && path.length > 8) { delete map[path]; map[path] = stamp; }
     } catch (_) { /* ignore */ }
   }
   const entries = Object.entries(map).slice(-40);
   const trimmed = Object.fromEntries(entries);
   await chrome.storage.local.set({ paths: trimmed });
-  await install(trimmed);
+  await queuedInstall(trimmed);
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (!msg || msg.type !== 'bust') return;
-  remember(msg.urls).then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: String(e) }));
-  return true;
+  if (!msg) return;
+  if (msg.type === 'bust') {
+    remember(msg.urls).then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === 'clear-paths') {
+    chrome.storage.local.remove('paths')
+      .then(() => queuedInstall({}))
+      .then(() => sendResponse({ ok: true }))
+      .catch(e => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
 });
 
-chrome.storage.local.get('paths').then(d => install(d.paths || {})).catch(() => {});
+chrome.runtime.onStartup.addListener(() => {
+  chrome.storage.local.get('paths').then(d => queuedInstall(d.paths || {})).catch(() => {});
+});
+
+chrome.storage.local.get('paths').then(d => queuedInstall(d.paths || {})).catch(() => {});
