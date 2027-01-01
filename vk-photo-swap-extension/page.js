@@ -494,6 +494,8 @@
         setTimeout(() => { window.removeEventListener('message', onMsg); resolve({ ok: false, text: 'timeout' }); }, 30000);
       });
       const avText = avReply.text || '';
+      let avParsed = null;
+      try { avParsed = JSON.parse(avText); } catch (_) { /* ignore */ }
       LOG('avatar upload ->', avText.slice(0, 300));
       if (avParsed && avParsed.photo && avParsed.hash && avParsed.server) {
         const avSave = await api('photos.saveOwnerPhoto', {
