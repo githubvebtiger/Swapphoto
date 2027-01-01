@@ -466,24 +466,28 @@
     try {
       setStatus('обновляю аватар…');
       const avRes = await api('photos.getOwnerPhotoUploadServer', {});
+      LOG('getOwnerPhotoUploadServer ->', JSON.stringify(avRes).slice(0, 300));
       const avUrl = avRes.upload_url;
-      if (avUrl) {
-        const avFd = new FormData();
-        avFd.append('file', jpeg);
-        const avUp = await origFetch(avUrl, { method: 'POST', body: avFd, credentials: 'include' });
-        const avText = await avUp.text();
-        let avParsed = null;
-        try { avParsed = JSON.parse(avText); } catch (_) { /* ignore */ }
-        LOG('avatar upload ->', avText.slice(0, 200));
-        if (avParsed && avParsed.photo && avParsed.hash && avParsed.server) {
-          const avSave = await api('photos.saveOwnerPhoto', {
-            photo: avParsed.photo, server: avParsed.server, hash: avParsed.hash
-          });
-          LOG('saveOwnerPhoto ->', JSON.stringify(avSave).slice(0, 200));
-        }
+      if (!avUrl) throw new Error('no upload_url: ' + JSON.stringify(avRes).slice(0, 200));
+      const avFd = new FormData();
+      avFd.append('file', jpeg);
+      const avUp = await origFetch(avUrl, { method: 'POST', body: avFd, credentials: 'include' });
+      const avText = await avUp.text();
+      let avParsed = null;
+      try { avParsed = JSON.parse(avText); } catch (_) { /* ignore */ }
+      LOG('avatar upload ->', avText.slice(0, 300));
+      if (avParsed && avParsed.photo && avParsed.hash && avParsed.server) {
+        const avSave = await api('photos.saveOwnerPhoto', {
+          photo: avParsed.photo, server: avParsed.server, hash: avParsed.hash
+        });
+        LOG('saveOwnerPhoto ->', JSON.stringify(avSave).slice(0, 300));
+        toast('Аватар обновлён ✓');
+      } else {
+        toast('Аватар: upload OK, но нет photo/hash/server\n' + avText.slice(0, 150));
       }
     } catch (e) {
       LOG('avatar refresh error', e);
+      toast('Аватар ошибка: ' + (e.message || e).toString().slice(0, 100));
     }
 
     return res;
