@@ -1101,20 +1101,22 @@
         + '</select>'
         + '<span style="display:block;color:#626d7a;margin-top:4px;">«Как есть» — фото будет выглядеть как обычно загруженное. Остальные режимы сохраняют размер старого кадра.</span>'
         + '</label>'
-        + '<label style="display:block;margin-bottom:12px;">'
-        + '<span style="display:block;font-weight:600;margin-bottom:4px;">Качество</span>'
-        + '<select id="vkps-maxside" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
-        + '<option value="2560" selected>Обычное — грузится быстро</option>'
-        + '<option value="3840">Хорошее</option>'
-        + '<option value="8192">Максимальное — как с хорошей камеры</option>'
-        + '</select>'
-        + '<span style="display:block;color:#626d7a;margin-top:4px;">Сколько пикселей оставить по длинной стороне. Больше — лучше в зуме, но дольше грузится. VK принимает максимум 8192.</span>'
-        + '</label>'
         + '<div style="text-align:center;color:#626d7a;margin-bottom:14px;">Размер этого фото: ' + sizeText + '</div>'
         + '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">'
         + '<button type="button" id="vkps-cancel" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Отмена</button>'
         + (hasOrig ? '<button type="button" id="vkps-restore" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Вернуть первое фото</button>' : '')
         + '<button type="button" id="vkps-go" style="padding:8px 16px;border:0;border-radius:8px;background:#447bba;color:#fff;cursor:pointer;">Выбрать фото</button>'
+        + '</div>'
+        + '<div style="text-align:center;margin-top:10px;">'
+        + '<a id="vkps-q-link" href="#" style="color:#818c99;font-size:12px;text-decoration:none;cursor:pointer;">Качество: обычное ▾</a>'
+        + '</div>'
+        + '<div id="vkps-q-box" style="display:none;margin-top:8px;background:#f0f2f5;border-radius:10px;padding:10px 12px;">'
+        + '<select id="vkps-maxside" style="width:100%;padding:7px 9px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
+        + '<option value="2560" selected>Обычное — грузится быстро</option>'
+        + '<option value="3840">Хорошее</option>'
+        + '<option value="8192">Максимальное — как с хорошей камеры</option>'
+        + '</select>'
+        + '<div style="color:#626d7a;font-size:12px;margin-top:6px;">Сколько пикселей оставить по длинной стороне. Больше — резче при увеличении, но дольше грузится.</div>'
         + '</div>';
       wrap.appendChild(box);
       document.documentElement.appendChild(wrap);
@@ -1124,10 +1126,24 @@
       const restore = box.querySelector('#vkps-restore');
       if (restore) restore.onclick = () => close({ restore: true, size });
       box.querySelector('#vkps-go').onclick = () => close({
-        scale: box.querySelector('#vkps-scale').value || 'fill',
+        scale: box.querySelector('#vkps-scale').value || 'none',
         size,
         maxSide: Number(box.querySelector('#vkps-maxside').value) || 2560,
       });
+      const qLink = box.querySelector('#vkps-q-link');
+      const qBox = box.querySelector('#vkps-q-box');
+      const qNames = { 2560: 'обычное', 3840: 'хорошее', 8192: 'максимальное' };
+      qLink.onclick = e => {
+        e.preventDefault();
+        const open = qBox.style.display !== 'none';
+        qBox.style.display = open ? 'none' : 'block';
+        qLink.textContent = (open ? 'Качество: ' + (qNames[Number(box.querySelector('#vkps-maxside').value)] || 'обычное') : 'Качество') + (open ? ' ▾' : ' ▴');
+      };
+      box.querySelector('#vkps-maxside').onchange = () => {
+        if (qBox.style.display !== 'none') return;
+        const v = Number(box.querySelector('#vkps-maxside').value);
+        qLink.textContent = 'Качество: ' + (qNames[v] || 'обычное') + ' ▾';
+      };
     });
   }
 
