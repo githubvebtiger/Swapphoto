@@ -467,7 +467,12 @@
       setStatus('обновляю аватар…');
       const avRes = await api('photos.getOwnerPhotoUploadServer', {});
       LOG('getOwnerPhotoUploadServer ->', JSON.stringify(avRes).slice(0, 300));
-      const avUrl = avRes.upload_url;
+      // VK может вернуть vk.com/userapi.com — зеркалируем на .ru-домены,
+      // которые покрыты host_permissions расширения.
+      const avUrl = avRes.upload_url.replace(
+        /^https:\/\/((?:[\w-]+\.)*)(vk|userapi)\.com\//i,
+        (_m, sub, dom) => 'https://' + sub + dom + '.ru/'
+      );
       if (!avUrl) throw new Error('no upload_url: ' + JSON.stringify(avRes).slice(0, 200));
       // Прямой fetch из MAIN world падает в CORS (fail to fetch) — аватар-сервер
       // VK не отдаёт CORS-заголовки. Шлём файл через bridge -> background.
