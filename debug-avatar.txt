@@ -1,0 +1,32 @@
+﻿=== Диагностика битого аватара ===
+
+1. Перезагрузи расширение (chrome://extensions → ↻)
+2. Обнови страницу VK
+3. Подмени фото-аватар
+4. Зайди в профиль (где битый аватар)
+5. Открой DevTools (F12) → вкладка Console
+
+--- Шаг A: фильтр логов ---
+
+В фильтре консоли вбей: VKPS
+
+Скопируй все строки [VKPS] — их количество и текст.
+Если логов НЕТ вообще — так и напиши.
+
+--- Шаг B: поиск blob-img ---
+
+На странице где битый аватар, вставь в консоль эту строку и нажми Enter:
+
+[...document.querySelectorAll('img')].filter(i => i.src.startsWith('blob:')).map(i => ({src: i.src.slice(0,60), w: i.width, h: i.height, cls: (i.className||'').slice(0,50)}))
+
+Скопируй результат (массив объектов). Если пустой массив [] — напиши.
+
+--- Шаг C: аватар напрямую ---
+
+Вставь ещё одну строку (ищет аватар в шапке):
+
+(()=>{const a=[...document.querySelectorAll('img')].filter(i=>{const r=i.getBoundingClientRect();return r.top<300&&r.width>80&&r.width<400});return a.map(i=>({src:i.src.slice(0,80),w:i.width,h:i.height,isBlob:i.src.startsWith('blob:')}))})()
+
+Скопируй результат.
+
+--- Пришли всё три (A, B, C) одним сообщением или файл на гит ---
