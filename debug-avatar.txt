@@ -56,3 +56,5 @@ allow=true)
 
 Аватар: нет photo/hash/server (HTTP fail) TypeError: Failed to fetch
 
+Аватар: нет photo/hash/server pu.vk.ru bg: TypeError: Failed to fetch
+
