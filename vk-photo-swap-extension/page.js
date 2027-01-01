@@ -1087,21 +1087,18 @@
       wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;';
       const box = document.createElement('div');
       box.style.cssText = 'background:#fff;color:#000;border-radius:12px;padding:20px;width:440px;max-width:92vw;font:14px/1.4 -apple-system,Segoe UI,sans-serif;';
-      const sizeText = size ? (size.w + '×' + size.h) : 'не удалось прочитать';
       box.innerHTML = ''
-        + '<div style="font-size:18px;font-weight:700;text-align:center;margin-bottom:6px;">Подменить фотографию</div>'
-        + '<div style="text-align:center;color:#626d7a;margin-bottom:16px;">Выбери новое фото на компьютере — оно заменит это. Лайки и комментарии останутся.</div>'
-        + '<label style="display:block;margin-bottom:12px;">'
-        + '<span style="display:block;font-weight:600;margin-bottom:4px;">Как вписать новое фото</span>'
+        + '<div style="font-size:18px;font-weight:700;text-align:center;margin-bottom:4px;">Подменить фотографию</div>'
+        + '<div style="text-align:center;color:#626d7a;margin-bottom:18px;">Новое фото заменит это. Лайки и комментарии останутся.</div>'
+        + '<label style="display:block;margin-bottom:16px;">'
+        + '<span style="display:block;font-weight:600;margin-bottom:5px;">Форма кадра</span>'
         + '<select id="vkps-scale" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
-        + '<option value="none" selected>Как есть — без изменения формы</option>'
+        + '<option value="none" selected>Как есть</option>'
         + '<option value="fill">Растянуть на старый размер (края обрежутся)</option>'
         + '<option value="blur">Вписать + размытый фон по бокам</option>'
         + '<option value="fit">Вписать + белые поля по бокам</option>'
         + '</select>'
-        + '<span style="display:block;color:#626d7a;margin-top:4px;">«Как есть» — фото будет выглядеть как обычно загруженное. Остальные режимы сохраняют размер старого кадра.</span>'
         + '</label>'
-        + '<div style="text-align:center;color:#626d7a;margin-bottom:14px;">Размер этого фото: ' + sizeText + '</div>'
         + '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">'
         + '<button type="button" id="vkps-cancel" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Отмена</button>'
         + (hasOrig ? '<button type="button" id="vkps-restore" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Вернуть первое фото</button>' : '')
