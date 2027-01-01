@@ -13,6 +13,23 @@
     if (e.data.source === 'vkps-page' && e.data.type === 'bust') {
       chrome.runtime.sendMessage({ type: 'bust', urls: e.data.urls }).catch(() => {});
     }
+    // Загрузка аватара через расширение: MAIN-world fetch упирается в CORS
+    // (аватар-сервер VK не отдаёт Access-Control-Allow-Origin), а запросы
+    // из extension-context с host_permissions CORS-свободны.
+    if (e.data.source === 'vkps-page' && e.data.type === 'avatar-upload') {
+      const { requestId, url, dataUrl, mime } = e.data;
+      const reply = (r) => window.postMessage({
+        source: 'vkps-bridge', type: 'avatar-upload-reply', requestId, ...r
+      }, '*');
+      (async () => {
+        try {
+          const r = await chrome.runtime.sendMessage({ type: 'avatar-upload', url, dataUrl, mime });
+          reply(r || { ok: false, text: 'no reply' });
+        } catch (err) {
+          reply({ ok: false, text: String(err) });
+        }
+      })();
+    }
     if (e.data.source === 'vkps-page' && e.data.type === 'swapped-reply' && pending && e.data.requestId === pending.requestId) {
       const resolve = pending.resolve;
       pending = null;

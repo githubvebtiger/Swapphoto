@@ -469,12 +469,31 @@
       LOG('getOwnerPhotoUploadServer ->', JSON.stringify(avRes).slice(0, 300));
       const avUrl = avRes.upload_url;
       if (!avUrl) throw new Error('no upload_url: ' + JSON.stringify(avRes).slice(0, 200));
-      const avFd = new FormData();
-      avFd.append('file', jpeg);
-      const avUp = await origFetch(avUrl, { method: 'POST', body: avFd, credentials: 'include' });
-      const avText = await avUp.text();
-      let avParsed = null;
-      try { avParsed = JSON.parse(avText); } catch (_) { /* ignore */ }
+      // Прямой fetch из MAIN world падает в CORS (fail to fetch) — аватар-сервер
+      // VK не отдаёт CORS-заголовки. Шлём файл через bridge -> background.
+      const avDataUrl = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = () => reject(new Error('FileReader error'));
+        fr.readAsDataURL(jpeg);
+      });
+      const avReply = await new Promise((resolve) => {
+        const requestId = 'av-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+        const onMsg = (e) => {
+          if (e.source !== window || !e.data) return;
+          if (e.data.source !== 'vkps-bridge' || e.data.type !== 'avatar-upload-reply') return;
+          if (e.data.requestId !== requestId) return;
+          window.removeEventListener('message', onMsg);
+          resolve(e.data);
+        };
+        window.addEventListener('message', onMsg);
+        window.postMessage({
+          source: 'vkps-page', type: 'avatar-upload',
+          requestId, url: avUrl, dataUrl: avDataUrl, mime: jpeg.type || 'image/jpeg'
+        }, '*');
+        setTimeout(() => { window.removeEventListener('message', onMsg); resolve({ ok: false, text: 'timeout' }); }, 30000);
+      });
+      const avText = avReply.text || '';
       LOG('avatar upload ->', avText.slice(0, 300));
       if (avParsed && avParsed.photo && avParsed.hash && avParsed.server) {
         const avSave = await api('photos.saveOwnerPhoto', {
@@ -483,7 +502,7 @@
         LOG('saveOwnerPhoto ->', JSON.stringify(avSave).slice(0, 300));
         toast('Аватар обновлён ✓');
       } else {
-        toast('Аватар: upload OK, но нет photo/hash/server\n' + avText.slice(0, 150));
+        toast('Аватар: нет photo/hash/server (' + (avReply.ok ? 'HTTP ok' : 'HTTP fail') + ')\n' + avText.slice(0, 150));
       }
     } catch (e) {
       LOG('avatar refresh error', e);

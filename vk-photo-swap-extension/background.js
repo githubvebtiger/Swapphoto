@@ -63,6 +63,25 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     remember(msg.urls).then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
+  if (msg.type === 'avatar-upload') {
+    // POST файла на getOwnerPhotoUploadServer. Из service worker запрос не
+    // ограничен CORS страницей, поэтому upload-серверы userapi/vk проходят.
+    (async () => {
+      try {
+        const b64 = msg.dataUrl.slice(msg.dataUrl.indexOf(',') + 1);
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const fd = new FormData();
+        fd.append('file', new Blob([bytes], { type: msg.mime || 'image/jpeg' }), 'photo.jpg');
+        const r = await fetch(msg.url, { method: 'POST', body: fd });
+        sendResponse({ ok: r.ok, text: await r.text() });
+      } catch (e) {
+        sendResponse({ ok: false, text: String(e) });
+      }
+    })();
+    return true;
+  }
   if (msg.type === 'clear-paths') {
     chrome.storage.local.remove('paths')
       .then(() => queuedInstall({}))
