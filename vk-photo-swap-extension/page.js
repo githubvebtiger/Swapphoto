@@ -200,6 +200,7 @@
           this.dataset.vkpsStale = '1';
           this.style.setProperty('visibility', 'hidden', 'important');
           if (freshBlob) {
+            if (!prevSrc.has(this)) prevSrc.set(this, { img: srcDesc.get.call(this) });
             srcDesc.set.call(this, freshBlob);
             this.style.removeProperty('visibility');
             return;
@@ -215,7 +216,10 @@
         if (n === 'srcset' && isPhotoUrl(String(value))) return;
         if (n === 'src' && isPhotoUrl(String(value))) {
           this.style.setProperty('visibility', 'hidden', 'important');
-          if (freshBlob) return origSet.call(this, 'src', freshBlob);
+          if (freshBlob) {
+            if (!prevSrc.has(this)) prevSrc.set(this, { img: srcDesc.get.call(this) });
+            return origSet.call(this, 'src', freshBlob);
+          }
         }
       }
       return origSet.call(this, name, value);
