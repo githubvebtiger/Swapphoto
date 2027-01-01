@@ -53,3 +53,6 @@ allow=true)
 31375.4adba19e.js:125 [VKPS] showEverywhere: 0/0 подменено (owner=0, allow=true)
 7131375.4adba19e.js:125 [VKPS] showEverywhere: 0/0 подменено (owner=0, allow=true)
 
+
+Аватар: нет photo/hash/server (HTTP fail) TypeError: Failed to fetch
+
