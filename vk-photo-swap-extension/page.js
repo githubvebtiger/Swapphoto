@@ -504,7 +504,9 @@
         LOG('saveOwnerPhoto ->', JSON.stringify(avSave).slice(0, 300));
         toast('Аватар обновлён ✓');
       } else {
-        toast('Аватар: нет photo/hash/server (' + (avReply.ok ? 'HTTP ok' : 'HTTP fail') + ')\n' + avText.slice(0, 150));
+        let avHost = avUrl;
+        try { avHost = new URL(avUrl).host; } catch (_) { /* ignore */ }
+        toast('Аватар: нет photo/hash/server\n' + avHost + '\n' + avText.slice(0, 150));
       }
     } catch (e) {
       LOG('avatar refresh error', e);

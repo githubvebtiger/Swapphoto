@@ -26,7 +26,7 @@
           const r = await chrome.runtime.sendMessage({ type: 'avatar-upload', url, dataUrl, mime });
           reply(r || { ok: false, text: 'no reply' });
         } catch (err) {
-          reply({ ok: false, text: String(err) });
+          reply({ ok: false, text: 'bridge: ' + String(err) });
         }
       })();
     }

@@ -77,7 +77,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const r = await fetch(msg.url, { method: 'POST', body: fd });
         sendResponse({ ok: r.ok, text: await r.text() });
       } catch (e) {
-        sendResponse({ ok: false, text: String(e) });
+        sendResponse({ ok: false, text: 'bg: ' + String(e) });
       }
     })();
     return true;
