@@ -1,0 +1,9 @@
+{
+  "name": "vk-photo-swap",
+  "version": "0.8.9",
+  "private": true,
+  "description": "VK Photo Swap — подмена своего фото во ВКонтакте (vk.ru). Тесты чистого ядра.",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}

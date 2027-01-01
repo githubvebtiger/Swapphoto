@@ -13,27 +13,22 @@
   } catch (_) { /* ignore */ }
   const LOG = (...a) => { if (DEBUG) console.log('[VK Photo Swap]', ...a); };
 
+  // Чистое ядро (lib.js грузится перед нами в том же MAIN-мире)
+  const L = window.VKPS_LIB;
+  // Свой localStorage-адаптер для lib (в браузере это просто localStorage)
+  const store = {
+    getItem: k => { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    setItem: (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* ignore */ } },
+  };
+
   let TOKEN = null;
   let USER_ID = null;
   let lastPhoto = null;              // id из запросов (например, getEditor)
   const urlToPhoto = new Map();      // pathname картинки -> "owner_id_id"
-  const SWAPPED_KEY = 'vkps-swapped-v1';
 
-  function readSwapped() {
-    try { return JSON.parse(localStorage.getItem(SWAPPED_KEY) || '[]'); }
-    catch (_) { return []; }
-  }
-
-  function rememberSwap(id) {
-    if (!id) return;
-    const list = readSwapped().filter(x => x !== id);
-    list.push(id);
-    try { localStorage.setItem(SWAPPED_KEY, JSON.stringify(list.slice(-40))); } catch (_) { /* ignore */ }
-  }
-
-  function wasSwapped(id) {
-    return !!id && readSwapped().includes(id);
-  }
+  function readSwapped() { return L.readSwapped(store); }
+  function rememberSwap(id) { L.rememberSwap(store, id); }
+  function wasSwapped(id) { return L.wasSwapped(store, id); }
 
   // ---------- IndexedDB: свежие и оригинальные картинки ----------
   // fresh:<id>  — новое фото (мгновенный показ при перезагрузке),
@@ -133,9 +128,7 @@
     }
   }
 
-  function isPhotoUrl(v) {
-    return typeof v === 'string' && /userapi|vkuserphoto|userphoto|sun\d/i.test(v);
-  }
+  function isPhotoUrl(v) { return L.isPhotoUrl(v); }
 
   function blocking() {
     return document.documentElement.classList.contains('vkps-hold') || Date.now() < guardUntil;
@@ -191,64 +184,28 @@
   const origOpen = XMLHttpRequest.prototype.open;
   const origSend = XMLHttpRequest.prototype.send;
 
-  const isApi = url => !!url && /web\.api\.vk\.ru\/method\//.test(url);
+  const isApi = url => L.isApi(url);
 
   // ---------- запросы сайта: токен и id ----------
   function sniffRequest(url, body) {
-    try {
-      if (!isApi(url)) return;
-      let p = null;
-      if (typeof body === 'string') p = new URLSearchParams(body);
-      else if (body instanceof URLSearchParams || body instanceof FormData) p = body;
-      if (!p) return;
-      const t = p.get('access_token');
-      if (t) TOKEN = String(t);
-      for (const k of ['photo', 'photo_id', 'photos']) {
-        const v = p.get(k);
-        const m = v && String(v).match(/-?\d+_\d+/);
-        if (m) lastPhoto = m[0];
-      }
-    } catch (_) { /* ignore */ }
+    if (!isApi(url)) return;
+    let p = null;
+    if (typeof body === 'string') p = new URLSearchParams(body);
+    else if (body instanceof URLSearchParams || body instanceof FormData) p = body;
+    if (!p) return;
+    const { token, photoId } = L.sniffParams(p);
+    if (token) TOKEN = token;
+    if (photoId) lastPhoto = photoId;
   }
 
   // ---------- ответы сайта: карта url -> photo id ----------
-  function extractPhotos(obj, depth) {
-    if (!obj || typeof obj !== 'object' || (depth || 0) > 6) return;
-    // типичный объект фото
-    if (typeof obj.id === 'number' && typeof obj.owner_id === 'number' &&
-        (Array.isArray(obj.sizes) || obj.url || Object.keys(obj).some(k => k.startsWith('photo_')))) {
-      const photoId = `${obj.owner_id}_${obj.id}`;
-      const urls = [];
-      if (Array.isArray(obj.sizes)) {
-        for (const s of obj.sizes) if (s && s.url) urls.push(s.url);
-      }
-      if (obj.url) urls.push(obj.url);
-      for (const k of Object.keys(obj)) {
-        if (k.startsWith('photo_') && typeof obj[k] === 'string' && obj[k].includes('http')) urls.push(obj[k]);
-      }
-      for (const u of urls) {
-        try {
-          const path = new URL(u).pathname;
-          if (urlToPhoto.size > 500) urlToPhoto.delete(urlToPhoto.keys().next().value);
-          urlToPhoto.set(path, photoId);
-        } catch (_) { /* ignore */ }
-      }
-    }
-    if (Array.isArray(obj)) {
-      for (const item of obj) extractPhotos(item, (depth || 0) + 1);
-    } else {
-      for (const v of Object.values(obj)) extractPhotos(v, (depth || 0) + 1);
-    }
-  }
+  function extractPhotos(obj, depth) { L.extractPhotos(obj, urlToPhoto, depth); }
 
   function sniffResponse(json) {
-    try {
-      const t = json && json.data && json.data.access_token;
-      if (typeof t === 'string' && t.length > 20) TOKEN = t;
-      const uid = json && json.data && json.data.user_id;
-      if (uid) USER_ID = Number(uid);
-      extractPhotos(json, 0);
-    } catch (_) { /* ignore */ }
+    const { token, userId } = L.sniffResponse(json);
+    if (token) TOKEN = token;
+    if (userId) USER_ID = userId;
+    extractPhotos(json, 0);
   }
 
   const isTokenUrl = url => !!url && /login\.vk\.ru/.test(url) && /act=web_token/.test(url);
@@ -384,16 +341,7 @@
       c.toBlob(b => (b ? res(b) : rej(new Error('toBlob вернул null'))), 'image/jpeg', 0.95));
   }
 
-  function collectUrls(obj, out, depth) {
-    if (!obj || depth > 8) return;
-    if (typeof obj === 'string') {
-      if (/^https?:/i.test(obj) && /userapi|vkuserphoto|userphoto|sun\d/i.test(obj)) out.push(obj);
-      return;
-    }
-    if (typeof obj !== 'object') return;
-    const list = Array.isArray(obj) ? obj : Object.values(obj);
-    for (const v of list) collectUrls(v, out, depth + 1);
-  }
+  function collectUrls(obj, out, depth) { L.collectUrls(obj, out, depth); }
 
   function publishUrls(obj) {
     const urls = [];
@@ -443,13 +391,7 @@
   }
 
   // ---------- определение текущего фото ----------
-  function getPhotoIdFromUrl() {
-    const z = location.href.match(/[?&]z=photo(-?\d+_\d+)/);
-    if (z) return z[1];
-    const path = location.pathname.match(/\/photo(-?\d+_\d+)/);
-    if (path) return path[1];
-    return null;
-  }
+  function getPhotoIdFromUrl() { return L.getPhotoIdFromUrl(location.href); }
 
   function myId() {
     if (USER_ID) return USER_ID;
@@ -462,11 +404,7 @@
 
   // Своё — только если владелец открытого фото равен аккаунту, под которым залогинены.
   // Отрицательный owner_id — это сообщество, его не считаем своим.
-  function isOwn(photoId) {
-    const me = myId();
-    if (!photoId || !me) return false;
-    return Number(String(photoId).split('_')[0]) === me;
-  }
+  function isOwn(photoId) { return L.isOwn(photoId, myId()); }
 
   function getPhotoIdFromVisibleImage() {
     const imgs = Array.from(document.querySelectorAll('img'))
@@ -505,16 +443,8 @@
     if (titled) titled.setAttribute('title', label);
   }
 
-  function rgbOf(c) {
-    const m = String(c || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-    if (!m) return null;
-    if (m[4] !== undefined && Number(m[4]) === 0) return null;
-    return [Number(m[1]), Number(m[2]), Number(m[3])];
-  }
-
-  function luminance(rgb) {
-    return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
-  }
+  function rgbOf(c) { return L.rgbOf(c); }
+  function luminance(rgb) { return L.luminance(rgb); }
 
   function paintButton(el, bar, sample) {
     let color = '#fff';
@@ -799,19 +729,7 @@
     });
   }
 
-  function bestSizeUrl(photo) {
-    const sizes = [];
-    if (photo && Array.isArray(photo.sizes)) sizes.push(...photo.sizes);
-    if (photo && photo.orig_photo) sizes.push(photo.orig_photo);
-    let best = null;
-    for (const s of sizes) {
-      const u = s && (s.url || s.src);
-      if (!u) continue;
-      const w = Number(s.width) || 0;
-      if (!best || w >= best.w) best = { w, u };
-    }
-    return best && best.u;
-  }
+  function bestSizeUrl(photo) { return L.bestSizeUrl(photo); }
 
   function mainViewerImgs() {
     const marked = [...document.querySelectorAll('img.vkuiImageBase__img, img#pv_photo, header.MediaViewHeader ~ * img, [class*="MediaView"] img')].filter(img => {
@@ -846,19 +764,7 @@
     return out.slice(0, 2);
   }
 
-  function findPhotoUrl(obj, depth) {
-    if (!obj || typeof obj !== 'object' || depth > 6) return null;
-    const direct = bestSizeUrl(obj);
-    if (direct) return direct;
-    const list = Array.isArray(obj) ? obj : Object.values(obj);
-    for (const v of list) {
-      if (v && typeof v === 'object') {
-        const u = findPhotoUrl(v, depth + 1);
-        if (u) return u;
-      }
-    }
-    return null;
-  }
+  function findPhotoUrl(obj, depth) { return L.findPhotoUrl(obj, depth); }
 
   async function loadPhoto(url) {
     const r = await origFetch(url, { cache: 'reload', credentials: 'omit' });
@@ -1291,7 +1197,7 @@
         requestId: e.data.requestId, ids: readSwapped(),
       }, '*');
     } else if (e.data.type === 'clear-swapped') {
-      try { localStorage.removeItem(SWAPPED_KEY); } catch (_) { /* ignore */ }
+      try { localStorage.removeItem(L.SWAPPED_KEY); } catch (_) { /* ignore */ }
       holdFor = null;
       shownFor = null;
       holdGen++;
