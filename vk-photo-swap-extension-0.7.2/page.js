@@ -5,10 +5,10 @@
   const API_BASE = 'https://web.api.vk.ru/method/';
   const API_QS = 'v=5.291&client_id=6287487&vk_platform=web2';
   let maxSide = 2560;
-  let DEBUG = false;
+  let DEBUG = true;
   let enabled = true;
   try {
-    DEBUG = localStorage.getItem('vkps-debug') === '1';
+    DEBUG = localStorage.getItem('vkps-debug') !== '0';
     enabled = localStorage.getItem('vkps-enabled') !== '0';
   } catch (_) { /* ignore */ }
   const LOG = (...a) => { if (DEBUG) console.log('[VK Photo Swap]', ...a); };
@@ -191,7 +191,7 @@
   const origOpen = XMLHttpRequest.prototype.open;
   const origSend = XMLHttpRequest.prototype.send;
 
-  const isApi = url => !!url && /web\.api\.vk\.(ru|com)\/method\//.test(url);
+  const isApi = url => !!url && /web\.api\.vk\.ru\/method\//.test(url);
 
   // ---------- запросы сайта: токен и id ----------
   function sniffRequest(url, body) {
@@ -251,11 +251,11 @@
     } catch (_) { /* ignore */ }
   }
 
-  const isTokenUrl = url => !!url && /login\.vk\.(ru|com)/.test(url) && /act=web_token/.test(url);
+  const isTokenUrl = url => !!url && /login\.vk\.ru/.test(url) && /act=web_token/.test(url);
 
   async function ensureToken() {
     if (TOKEN && USER_ID) return TOKEN;
-    const urls = ['https://login.vk.ru/?act=web_token', 'https://login.vk.com/?act=web_token'];
+    const urls = ['https://login.vk.ru/?act=web_token'];
     for (const url of urls) {
       try {
         const r = await origFetch(url, {

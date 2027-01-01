@@ -43,12 +43,12 @@
 
   chrome.storage.local.get(['enabled', 'debug']).then(d => {
     relay('enabled', d.enabled !== false);
-    relay('debug', d.debug === true);
+    relay('debug', d.debug !== false);
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if ('enabled' in changes) relay('enabled', changes.enabled.newValue !== false);
-    if ('debug' in changes) relay('debug', changes.debug.newValue === true);
+    if ('debug' in changes) relay('debug', changes.debug.newValue !== false);
   });
 })();

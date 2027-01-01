@@ -1,35 +1,30 @@
 {
   "manifest_version": 3,
   "name": "VK Photo Swap",
-  "version": "0.8.0",
-  "description": "Подмена своего фото во ВКонтакте. Обходит кэш картинки.",
+  "version": "0.8.1",
+  "description": "Подмена своего фото во ВКонтакте (vk.ru). Обходит кэш картинки.",
   "permissions": ["storage", "declarativeNetRequest", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
-    "https://vk.com/*",
     "https://vk.ru/*",
-    "https://m.vk.com/*",
     "https://m.vk.ru/*",
-    "*://*.userapi.com/*",
     "*://*.userapi.ru/*",
     "*://*.vkuserphoto.ru/*",
     "*://*.vkusercdn.ru/*",
     "*://*.mycdn.me/*",
     "https://web.api.vk.ru/*",
-    "https://web.api.vk.com/*",
-    "https://login.vk.ru/*",
-    "https://login.vk.com/*"
+    "https://login.vk.ru/*"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
-      "matches": ["https://vk.com/*", "https://vk.ru/*", "https://m.vk.com/*", "https://m.vk.ru/*"],
+      "matches": ["https://vk.ru/*", "https://m.vk.ru/*"],
       "js": ["bridge.js"],
       "run_at": "document_start"
     },
     {
-      "matches": ["https://vk.com/*", "https://vk.ru/*", "https://m.vk.com/*", "https://m.vk.ru/*"],
+      "matches": ["https://vk.ru/*", "https://m.vk.ru/*"],
       "js": ["page.js"],
       "run_at": "document_start",
       "world": "MAIN"

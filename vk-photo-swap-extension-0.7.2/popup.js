@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = s => document.querySelector(s);
-const isVk = url => !!url && /^https:\/\/(m\.)?vk\.(com|ru)\//.test(url);
+const isVk = url => !!url && /^https:\/\/(m\.)?vk\.ru\//.test(url);
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -12,7 +12,7 @@ async function loadList() {
   const box = $('#list');
   const tab = await activeTab();
   if (!tab || !isVk(tab.url)) {
-    box.innerHTML = '<div class="note">Открой vk.com, чтобы увидеть список подменённых фото.</div>';
+    box.innerHTML = '<div class="note">Открой vk.ru, чтобы увидеть список подменённых фото.</div>';
     return;
   }
   const r = await chrome.tabs.sendMessage(tab.id, { type: 'get-swapped' }).catch(() => null);
@@ -26,7 +26,7 @@ async function loadList() {
     const item = document.createElement('div');
     item.className = 'item';
     const a = document.createElement('a');
-    a.href = 'https://vk.com/photo' + id;
+    a.href = 'https://vk.ru/photo' + id;
     a.textContent = id;
     a.target = '_blank';
     a.rel = 'noopener';
@@ -56,6 +56,6 @@ $('#clear').addEventListener('click', async () => {
 (async () => {
   const d = await chrome.storage.local.get(['enabled', 'debug']);
   $('#enabled').checked = d.enabled !== false;
-  $('#debug').checked = d.debug === true;
+  $('#debug').checked = d.debug !== false;
   loadList();
 })();
