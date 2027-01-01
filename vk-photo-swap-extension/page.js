@@ -459,6 +459,33 @@
     const res = await api('photos.savePhotoEditor', { response_json: text, photo: photoId });
     LOG('savePhotoEditor ->', res);
     publishUrls(res);
+
+    // Второй шаг: обновляем аватар-пресет, чтобы VK перегенерил маленькие копии.
+    // savePhotoEditor обновляет основную копию, но аватар 50×50/100×100 может
+    // остаться от старого фото — тогда у всех видна заглушка.
+    try {
+      setStatus('обновляю аватар…');
+      const avRes = await api('photos.getOwnerPhotoUploadServer', {});
+      const avUrl = avRes.upload_url;
+      if (avUrl) {
+        const avFd = new FormData();
+        avFd.append('file', jpeg);
+        const avUp = await origFetch(avUrl, { method: 'POST', body: avFd, credentials: 'include' });
+        const avText = await avUp.text();
+        let avParsed = null;
+        try { avParsed = JSON.parse(avText); } catch (_) { /* ignore */ }
+        LOG('avatar upload ->', avText.slice(0, 200));
+        if (avParsed && avParsed.photo && avParsed.hash && avParsed.server) {
+          const avSave = await api('photos.saveOwnerPhoto', {
+            photo: avParsed.photo, server: avParsed.server, hash: avParsed.hash
+          });
+          LOG('saveOwnerPhoto ->', JSON.stringify(avSave).slice(0, 200));
+        }
+      }
+    } catch (e) {
+      LOG('avatar refresh error', e);
+    }
+
     return res;
   }
 
