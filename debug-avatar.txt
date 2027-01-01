@@ -30,3 +30,9 @@
 Скопируй результат.
 
 --- Пришли всё три (A, B, C) одним сообщением или файл на гит ---
+
+
+
+[{…}]0: cls: ""h: 0src: "blob:https://vk.ru/d9a6f322-dfc6-4edd-9c70-a3a8709e4520"w: 0[[Prototype]]: Objectlength: 1[[Prototype]]: Array(0)at: ƒ at()concat: ƒ concat()constructor: ƒ Array()copyWithin: ƒ copyWithin()entries: ƒ entries()every: ƒ every()fill: ƒ fill()filter: ƒ filter()find: ƒ find()findIndex: ƒ findIndex()findLast: ƒ findLast()findLastIndex: ƒ findLastIndex()flat: ƒ flat()flatMap: ƒ flatMap()forEach: ƒ forEach()includes: ƒ includes()indexOf: ƒ indexOf()join: ƒ join()keys: ƒ keys()lastIndexOf: ƒ lastIndexOf()length: 0map: ƒ map()pop: ƒ pop()push: ƒ push()reduce: ƒ reduce()reduceRight: ƒ reduceRight()reverse: ƒ reverse()shift: ƒ shift()slice: ƒ slice()some: ƒ some()sort: ƒ sort()splice: ƒ splice()toLocaleString: ƒ toLocaleString()toReversed: ƒ toReversed()toSorted: ƒ toSorted()toSpliced: ƒ toSpliced()toString: ƒ toString()unshift: ƒ unshift()values: ƒ values()with: ƒ with()Symbol(Symbol.iterator): ƒ values()Symbol(Symbol.unscopables): {at: true, copyWithin: true, entries: true, fill: true, find: true, …}[[Prototype]]: Object
+(()=>{const a=[...document.querySelectorAll('img')].filter(i=>{const r=i.getBoundingClientRect();return r.top<300&&r.width>80&&r.width<400});return a.map(i=>({src:i.src.slice(0,80),w:i.width,h:i.height,isBlob:i.src.startsWith('blob:')}))})()
+
