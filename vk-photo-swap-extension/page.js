@@ -135,9 +135,29 @@
   }
 
   let freshBlob = null;
+  // Что было у элемента до подмены на blob. При отзыве blob'а возвращаем
+  // исходный src/фон — иначе аватар/миниатюра остаются с мёртвой ссылкой
+  // (битая картинка или плейсхолдер) до F5.
+  const prevSrc = new WeakMap();
   function setFreshBlob(b) {
-    if (freshBlob && freshBlob !== b) URL.revokeObjectURL(freshBlob);
+    if (freshBlob && freshBlob !== b) {
+      URL.revokeObjectURL(freshBlob);
+      restoreSwapped();
+    }
     freshBlob = b;
+  }
+  function restoreSwapped() {
+    for (const [el, prev] of prevSrc) {
+      if (el.tagName === 'IMG') {
+        if (el.src === freshBlob && prev.img) el.src = prev.img;
+      } else {
+        if (el.style.backgroundImage.indexOf(freshBlob) !== -1 && prev.bg != null) {
+          el.style.backgroundImage = prev.bg;
+        }
+      }
+      el.dataset.vkpsSrc = '';
+    }
+    prevSrc.clear();
   }
   let guardSrc = null;
   let guardId = null;
@@ -891,8 +911,11 @@
     setFreshBlob(src);
     const imgs = mainViewerImgs();
     for (const img of imgs) {
-      img.removeAttribute('srcset');
-      if (img.src !== src) img.src = src;
+      if (img.src !== src) {
+        if (!prevSrc.has(img)) prevSrc.set(img, { img: img.src });
+        img.removeAttribute('srcset');
+        img.src = src;
+      }
       img.style.removeProperty('visibility');
     }
     let backs = 0;
@@ -965,10 +988,15 @@
       const r = t.el.getBoundingClientRect();
       if (r.width < 60 || r.height < 60) continue;
       if (t.el.tagName === 'IMG') {
-        t.el.removeAttribute('srcset');
-        if (t.el.src !== src) { t.el.src = src; n++; }
+        if (t.el.src !== src) {
+          if (!prevSrc.has(t.el)) prevSrc.set(t.el, { img: t.el.src });
+          t.el.removeAttribute('srcset');
+          t.el.src = src;
+          n++;
+        }
       } else {
         if (t.el.dataset.vkpsSrc === src) continue;
+        if (!prevSrc.has(t.el)) prevSrc.set(t.el, { bg: t.el.style.backgroundImage });
         t.el.dataset.vkpsSrc = src;
         t.el.style.backgroundImage = 'url("' + src + '")';
         n++;
