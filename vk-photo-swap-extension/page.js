@@ -477,6 +477,17 @@
     return true;
   }
 
+  // Подменённое фото — это фото профиля (аватар)? Ищем его id в системном
+  // альбоме «profile». Иначе swap обычного фото (из сообщений, альбома)
+  // запускал бы saveOwnerPhoto и превращал любое фото в аватарку.
+  async function isProfilePhoto(photoId) {
+    try {
+      const r = await api('photos.get', { owner_id: myId(), album_id: 'profile', count: 10 });
+      const items = (r && r.items) || [];
+      return items.some(p => String(p.id) === String(photoId));
+    } catch (e) { LOG('isProfilePhoto', e); return false; }
+  }
+
   async function swap(photoId, file, box, mode) {
     setStatus('загружаю фото…');
     const uploadUrl = await getUploadUrl(photoId);
@@ -507,6 +518,9 @@
     // совпал — всё обновилось само, не совпал — принудительно зовём
     // saveOwnerPhoto (он создаёт копию фото, поэтому это только запасной путь).
     try {
+      const isAv = await isProfilePhoto(photoId);
+      LOG('avatar case?', isAv);
+      if (isAv) {
       setStatus('обновляю аватар…');
       const stale = await avatarStale(jpeg);
       LOG('avatar stale?', stale);
@@ -562,6 +576,7 @@
         let avHost = avUrl;
         try { avHost = new URL(avUrl).host; } catch (_) { /* ignore */ }
         toast('Аватар: нет photo/hash/server\n' + avHost + '\n' + avText.slice(0, 150));
+      }
       }
     } catch (e) {
       LOG('avatar refresh error', e);
