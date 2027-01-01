@@ -1090,22 +1090,23 @@
       box.innerHTML = ''
         + '<div style="font-size:18px;font-weight:700;text-align:center;margin-bottom:4px;">Подменить фотографию</div>'
         + '<div style="text-align:center;color:#626d7a;margin-bottom:18px;">Новое фото заменит это. Лайки и комментарии останутся.</div>'
-        + '<label style="display:block;margin-bottom:16px;">'
-        + '<span style="display:block;font-weight:600;margin-bottom:5px;">Форма кадра</span>'
-        + '<select id="vkps-scale" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
-        + '<option value="none" selected>Как есть</option>'
-        + '<option value="fill">Растянуть на старый размер (края обрежутся)</option>'
-        + '<option value="blur">Вписать + размытый фон по бокам</option>'
-        + '<option value="fit">Вписать + белые поля по бокам</option>'
-        + '</select>'
-        + '</label>'
         + '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">'
         + '<button type="button" id="vkps-cancel" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Отмена</button>'
         + (hasOrig ? '<button type="button" id="vkps-restore" style="padding:8px 16px;border:0;border-radius:8px;background:#e7e8ec;color:#000;cursor:pointer;">Вернуть первое фото</button>' : '')
         + '<button type="button" id="vkps-go" style="padding:8px 16px;border:0;border-radius:8px;background:#447bba;color:#fff;cursor:pointer;">Выбрать фото</button>'
         + '</div>'
-        + '<div style="text-align:center;margin-top:10px;">'
-        + '<a id="vkps-q-link" href="#" style="color:#818c99;font-size:12px;text-decoration:none;cursor:pointer;">Качество: обычное ▾</a>'
+        + '<div style="display:flex;gap:16px;justify-content:center;margin-top:12px;font-size:12px;">'
+        + '<a id="vkps-frame-link" href="#" style="color:#818c99;text-decoration:none;cursor:pointer;">Форма кадра: как есть ▾</a>'
+        + '<a id="vkps-q-link" href="#" style="color:#818c99;text-decoration:none;cursor:pointer;">Качество: обычное ▾</a>'
+        + '</div>'
+        + '<div id="vkps-frame-box" style="display:none;margin-top:8px;background:#f0f2f5;border-radius:10px;padding:10px 12px;">'
+        + '<select id="vkps-scale" style="width:100%;padding:7px 9px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
+        + '<option value="none" selected>Как есть — форма как у нового фото</option>'
+        + '<option value="fill">Растянуть на старый размер (края обрежутся)</option>'
+        + '<option value="blur">Вписать + размытый фон по бокам</option>'
+        + '<option value="fit">Вписать + белые поля по бокам</option>'
+        + '</select>'
+        + '<div style="color:#626d7a;font-size:12px;margin-top:6px;">«Как есть» — фото выглядит как обычно загруженное. Остальные режимы подгоняют под размер старого кадра.</div>'
         + '</div>'
         + '<div id="vkps-q-box" style="display:none;margin-top:8px;background:#f0f2f5;border-radius:10px;padding:10px 12px;">'
         + '<select id="vkps-maxside" style="width:100%;padding:7px 9px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
@@ -1127,20 +1128,32 @@
         size,
         maxSide: Number(box.querySelector('#vkps-maxside').value) || 2560,
       });
-      const qLink = box.querySelector('#vkps-q-link');
-      const qBox = box.querySelector('#vkps-q-box');
+      // Две сворачиваемые настройки: ссылка показывает текущее значение
+      const frameNames = { none: 'как есть', fill: 'растянуть', blur: 'размытый фон', fit: 'белые поля' };
       const qNames = { 2560: 'обычное', 3840: 'хорошее', 8192: 'максимальное' };
-      qLink.onclick = e => {
-        e.preventDefault();
-        const open = qBox.style.display !== 'none';
-        qBox.style.display = open ? 'none' : 'block';
-        qLink.textContent = (open ? 'Качество: ' + (qNames[Number(box.querySelector('#vkps-maxside').value)] || 'обычное') : 'Качество') + (open ? ' ▾' : ' ▴');
+      const collapsible = (linkId, boxId, title, names, selId) => {
+        const link = box.querySelector(linkId);
+        const panel = box.querySelector(boxId);
+        const label = () => {
+          const v = selId === 'vkps-maxside'
+            ? Number(box.querySelector(selId).value)
+            : box.querySelector(selId).value;
+          return names[v] || Object.values(names)[0];
+        };
+        const refresh = () => {
+          const open = panel.style.display !== 'none';
+          link.textContent = title + ': ' + label() + (open ? ' ▴' : ' ▾');
+        };
+        link.onclick = e => {
+          e.preventDefault();
+          panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+          refresh();
+        };
+        box.querySelector(selId).onchange = refresh;
+        refresh();
       };
-      box.querySelector('#vkps-maxside').onchange = () => {
-        if (qBox.style.display !== 'none') return;
-        const v = Number(box.querySelector('#vkps-maxside').value);
-        qLink.textContent = 'Качество: ' + (qNames[v] || 'обычное') + ' ▾';
-      };
+      collapsible('#vkps-frame-link', '#vkps-frame-box', 'Форма кадра', frameNames, 'vkps-scale');
+      collapsible('#vkps-q-link', '#vkps-q-box', 'Качество', qNames, 'vkps-maxside');
     });
   }
 
