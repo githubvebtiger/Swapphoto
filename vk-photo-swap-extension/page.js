@@ -996,10 +996,7 @@
     return { w: img.naturalWidth, h: img.naturalHeight };
   }
 
-  let askSeq = 0;
   function askOptions(size, hasOrig) {
-    const seq = ++askSeq;
-    console.log('[VKDBG] askOptions создан #' + seq);
     return new Promise(resolve => {
       const wrap = document.createElement('div');
       wrap.id = 'vkps-dialog';
@@ -1049,17 +1046,7 @@
         const maxSide = Number(box.querySelector('#vkps-maxside').value) || 2560;
         settled = true;
         wrap.remove();
-        toast('шаг 1: открываю выбор файла…', 8000);
-        console.log('[VKDBG] go.onclick #' + seq + ': зову pickFileSync');
-        pickFileSync().then(file => {
-          toast(file ? ('шаг 2: файл выбран, ' + file.name) : 'шаг 2: файл не выбран (отмена)', 8000);
-          const out = file ? { file, scale, size, maxSide } : null;
-          toast('шаг 2б: резолвлю askOptions…', 8000);
-          console.log('[VKDBG] go.onclick #' + seq + ': rezolyivau resolve');
-          resolve(out);
-          toast('шаг 2в: resolve вызван', 8000);
-          console.log('[VKDBG] go.onclick #' + seq + ': resolve вернул управление');
-        }).catch(e => toast('шаг 2 ОШИБКА: ' + e.message, 8000));
+        pickFileSync().then(file => resolve(file ? { file, scale, size, maxSide } : null));
       };
       // Две сворачиваемые настройки: ссылка показывает текущее значение
       const frameNames = { none: 'как есть', fill: 'растянуть', blur: 'размытый фон', fit: 'белые поля' };
@@ -1067,10 +1054,10 @@
       const collapsible = (linkId, boxId, title, names, selId) => {
         const link = box.querySelector(linkId);
         const panel = box.querySelector(boxId);
+        const sel = box.querySelector('#' + selId);   // '#' обязателен: иначе ищем по тегу
         const label = () => {
-          const v = selId === 'vkps-maxside'
-            ? Number(box.querySelector(selId).value)
-            : box.querySelector(selId).value;
+          const raw = sel.value;
+          const v = selId === 'vkps-maxside' ? Number(raw) : raw;
           return names[v] || Object.values(names)[0];
         };
         const refresh = () => {
@@ -1082,7 +1069,7 @@
           panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
           refresh();
         };
-        box.querySelector(selId).onchange = refresh;
+        sel.onchange = refresh;
         refresh();
       };
       collapsible('#vkps-frame-link', '#vkps-frame-box', 'Форма кадра', frameNames, 'vkps-scale');
@@ -1122,10 +1109,7 @@
     } catch (_) { return null; }
   }
 
-  let runGen = 0;
   async function run() {
-    const myGen = ++runGen;
-    toast('шаг 0: run() #' + myGen + ' запущен', 8000);
     if (!enabled) {
       try { enabled = localStorage.getItem('vkps-enabled') !== '0'; } catch (_) {}
       if (!enabled) return;
@@ -1148,12 +1132,7 @@
     LOG('detected photo id:', id);
     const size = await originalSize(id);
     const savedOrig = await idbGet('orig:' + id);
-    console.log('[VKDBG] run дошёл до askOptions, зову');
-    const p = askOptions(size, !!savedOrig);
-    p.then(o => console.log('[VKDBG] промис askOptions зарезолвен (run-сторона):', o && (o.restore ? 'restore' : 'file')));
-    p.catch(o => console.log('[VKDBG] askOptions reject:', o));
-    const opts = await p;
-    toast('шаг 3: run #' + myGen + ' проснулся после askOptions, opts=' + (opts ? (opts.restore ? 'restore' : 'file=' + (opts.file && opts.file.name)) : 'null'), 8000);
+    const opts = await askOptions(size, !!savedOrig);
     if (!opts) return;
     let file;
     if (opts.restore) {
@@ -1165,7 +1144,6 @@
       if (!file) return;
     }
     const old = await currentHash();
-    toast('шаг 4: хеш старый=' + (old && old.hash ? old.hash.slice(0, 8) : '—') + ', грузю…', 8000);
     try {
       // Сохраняем оригинал до первой подмены, чтобы потом можно было вернуть
       if (!opts.restore && old && old.blob && !savedOrig) idbSet('orig:' + id, old.blob);
