@@ -1046,7 +1046,11 @@
         const maxSide = Number(box.querySelector('#vkps-maxside').value) || 2560;
         settled = true;
         wrap.remove();
-        pickFileSync().then(file => resolve(file ? { file, scale, size, maxSide } : null));
+        toast('шаг 1: открываю выбор файла…', 8000);
+        pickFileSync().then(file => {
+          toast(file ? ('шаг 2: файл выбран, ' + file.name) : 'шаг 2: файл не выбран (отмена)', 8000);
+          resolve(file ? { file, scale, size, maxSide } : null);
+        });
       };
       // Две сворачиваемые настройки: ссылка показывает текущее значение
       const frameNames = { none: 'как есть', fill: 'растянуть', blur: 'размытый фон', fit: 'белые поля' };
@@ -1133,6 +1137,7 @@
     const size = await originalSize(id);
     const savedOrig = await idbGet('orig:' + id);
     const opts = await askOptions(size, !!savedOrig);
+    toast('шаг 3: диалог закрыт, opts=' + (opts ? (opts.restore ? 'restore' : 'file=' + (opts.file && opts.file.name)) : 'null'), 8000);
     if (!opts) return;
     let file;
     if (opts.restore) {
@@ -1144,6 +1149,7 @@
       if (!file) return;
     }
     const old = await currentHash();
+    toast('шаг 4: хеш старый=' + (old && old.hash ? old.hash.slice(0, 8) : '—') + ', грузю…', 8000);
     try {
       // Сохраняем оригинал до первой подмены, чтобы потом можно было вернуть
       if (!opts.restore && old && old.blob && !savedOrig) idbSet('orig:' + id, old.blob);
