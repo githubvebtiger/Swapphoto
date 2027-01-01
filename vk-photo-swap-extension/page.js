@@ -633,12 +633,16 @@
     const b = document.getElementById(BTN_ID);
     if (!b) return;
     const label = s ? `Подменить — ${s}` : 'Подменить';
+    // Длинные статусы («Подменить — загружаю фото…») не должны переноситься
+    // на два ряда в узкой кнопке VK и дёргать её ширину.
+    b.style.setProperty('white-space', 'nowrap', 'important');
     const leaves = [...b.querySelectorAll('span')].filter(el => !el.children.length);
     if (!leaves.length) {
       b.textContent = label;
       return;
     }
     for (const el of leaves) {
+      el.style.setProperty('white-space', 'nowrap', 'important');
       if (!el.textContent || el.textContent.includes('Подменить')) el.textContent = label;
     }
     const titled = b.querySelector('[title]');
@@ -791,6 +795,8 @@
     clone.querySelectorAll('svg, .vkuiButton__after').forEach(el => el.remove());
     const content = btn.querySelector('.vkuiButton__content') || btn;
     content.textContent = 'Подменить';
+    btn.style.setProperty('white-space', 'nowrap', 'important');
+    content.style.setProperty('white-space', 'nowrap', 'important');
     btn.addEventListener('click', e => {
       e.preventDefault();
       e.stopPropagation();
@@ -1142,9 +1148,12 @@
       if (c) targets.push({ el, kind: c });
     }
     // Считаем «неизвестных» по владельцу: если их больше одного — это сетка
-    // разных твоих фото, подменяем только точные совпадения.
+    // разных твоих фото, подменяем только точные совпадения. Fallback
+    // разрешён только когда подменено фото профиля (swapIsAvatar): иначе
+    // аватарка — единственная «твоя» картинка на странице — получала бы
+    // blob чужого (например, диалогового) фото.
     const ownerHits = targets.filter(t => t.kind === 'owner').length;
-    const allowOwnerFallback = ownerHits <= 1;
+    const allowOwnerFallback = ownerHits <= 1 && swapIsAvatar;
     let n = 0;
     for (const t of targets) {
       if (t.kind === 'owner' && !allowOwnerFallback) continue;
