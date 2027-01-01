@@ -131,6 +131,10 @@
   function isPhotoUrl(v) { return L.isPhotoUrl(v); }
 
   let swapOwner = null; // owner_id фото, которое сейчас подменено (для hookMedia)
+  // Подменённое фото — само фото профиля? Только тогда bySwap в hookMedia
+  // имеет право подменять любой userapi img (аватар на новой странице).
+  // Иначе подмена фото из диалога прилёпала бы к аватарке в профиле.
+  let swapIsAvatar = false;
 
   function blocking() {
     return document.documentElement.classList.contains('vkps-hold') || Date.now() < guardUntil;
@@ -207,8 +211,9 @@
         const inView = blocking() && inViewer(this);
         // Guard-окно после подмены: любой userapi img получает blob (включая
         // аватар на новой странице). Ограничено guardUntil чтобы не подменять
-        // вечно чужие аватарки в ленте.
-        const bySwap = swapOwner && freshBlob && Date.now() < guardUntil;
+        // вечно чужие аватарки в ленте. swapIsAvatar — чтобы подмена фото
+        // из диалога не прилипала к аватарке в профиле.
+        const bySwap = swapOwner && swapIsAvatar && freshBlob && Date.now() < guardUntil;
         if (inView || bySwap) {
           this.style.setProperty('visibility', 'hidden', 'important');
           if (freshBlob) {
@@ -230,7 +235,7 @@
       if (this instanceof HTMLImageElement && isPhotoUrl(String(value))) {
         const n = String(name).toLowerCase();
         const inView = blocking() && inViewer(this);
-        const bySwap = swapOwner && freshBlob && Date.now() < guardUntil;
+        const bySwap = swapOwner && swapIsAvatar && freshBlob && Date.now() < guardUntil;
         if (inView || bySwap) {
           if (n === 'srcset') return;
           if (n === 'src') {
@@ -519,6 +524,7 @@
     // saveOwnerPhoto (он создаёт копию фото, поэтому это только запасной путь).
     try {
       const isAv = await isProfilePhoto(photoId);
+      swapIsAvatar = isAv;
       LOG('avatar case?', isAv);
       if (isAv) {
       setStatus('обновляю аватар…');
@@ -1173,6 +1179,7 @@
       setFreshBlob(null);
       shownFor = null;
       swapOwner = null;
+      swapIsAvatar = false;
       holdOff();
       holdFor = null;
       return false;
@@ -1450,6 +1457,7 @@
         setFreshBlob(null);
         guardSrc = null;
         guardUntil = 0;
+        swapIsAvatar = false;
         holdOff();
         const b = document.getElementById(BTN_ID);
         if (b) b.remove();
@@ -1473,6 +1481,7 @@
       setFreshBlob(null);
       guardSrc = null;
       guardUntil = 0;
+      swapIsAvatar = false;
       holdOff();
       const b = document.getElementById(BTN_ID);
       if (b) b.remove();
