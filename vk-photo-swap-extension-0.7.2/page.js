@@ -5,10 +5,10 @@
   const API_BASE = 'https://web.api.vk.ru/method/';
   const API_QS = 'v=5.291&client_id=6287487&vk_platform=web2';
   let maxSide = 2560;
-  let DEBUG = true;
+  let DEBUG = false;
   let enabled = true;
   try {
-    DEBUG = localStorage.getItem('vkps-debug') !== '0';
+    DEBUG = localStorage.getItem('vkps-debug') === '1';
     enabled = localStorage.getItem('vkps-enabled') !== '0';
   } catch (_) { /* ignore */ }
   const LOG = (...a) => { if (DEBUG) console.log('[VK Photo Swap]', ...a); };
@@ -338,7 +338,9 @@
   }
 
   // любой файл -> JPEG (сервер ждёт image/jpeg, лимит сторон 1..8192)
-  async function toJpeg(file, box) {
+  // mode: fill (заполнить кадр, обрезка краёв), blur (вписать + размытый фон),
+  //       fit (вписать, белые поля)
+  async function toJpeg(file, box, mode) {
     const bmp = await createImageBitmap(file);
     let w;
     let h;
@@ -355,13 +357,28 @@
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, w, h);
-    // Вписываем с сохранением пропорций (белые поля), а не растягиваем
-    const s = Math.min(w / bmp.width, h / bmp.height);
-    const dw = bmp.width * s;
-    const dh = bmp.height * s;
-    ctx.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    const sCover = Math.max(w / bmp.width, h / bmp.height);
+    if (mode === 'blur') {
+      // Фон: то же фото, растянутое на весь кадр с запасом и размытое
+      const sb = sCover * 1.12;
+      ctx.filter = 'blur(48px) brightness(.88)';
+      ctx.drawImage(bmp, (w - bmp.width * sb) / 2, (h - bmp.height * sb) / 2,
+        bmp.width * sb, bmp.height * sb);
+      ctx.filter = 'none';
+      const s = Math.min(w / bmp.width, h / bmp.height);
+      ctx.drawImage(bmp, (w - bmp.width * s) / 2, (h - bmp.height * s) / 2,
+        bmp.width * s, bmp.height * s);
+    } else if (mode === 'fill') {
+      // Заполняем кадр целиком, excess обрезается по центру (как в редакторе VK)
+      ctx.drawImage(bmp, (w - bmp.width * sCover) / 2, (h - bmp.height * sCover) / 2,
+        bmp.width * sCover, bmp.height * sCover);
+    } else {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, w, h);
+      const s = Math.min(w / bmp.width, h / bmp.height);
+      ctx.drawImage(bmp, (w - bmp.width * s) / 2, (h - bmp.height * s) / 2,
+        bmp.width * s, bmp.height * s);
+    }
     if (bmp.close) bmp.close();
     return await new Promise((res, rej) =>
       c.toBlob(b => (b ? res(b) : rej(new Error('toBlob вернул null'))), 'image/jpeg', 0.95));
@@ -385,7 +402,7 @@
     window.postMessage({ source: 'vkps-page', type: 'bust', urls }, '*');
   }
 
-  async function uploadBody(file, box) {
+  async function uploadBody(file, box, mode) {
     const jpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name || '');
     if (!box && jpeg) {
       try {
@@ -395,14 +412,14 @@
         if (ok) return new File([file], 'photo.jpg', { type: 'image/jpeg' });
       } catch (_) { /* fall through */ }
     }
-    const blob = await toJpeg(file, box);
+    const blob = await toJpeg(file, box, mode);
     return new File([blob], 'photo.jpg', { type: 'image/jpeg' });
   }
 
-  async function swap(photoId, file, box) {
+  async function swap(photoId, file, box, mode) {
     setStatus('загрузка…');
     const uploadUrl = await getUploadUrl(photoId);
-    const jpeg = await uploadBody(file, box);
+    const jpeg = await uploadBody(file, box, mode);
     let text = '';
     let parsed = null;
     for (const field of ['file', 'file1']) {
@@ -1073,11 +1090,14 @@
       const sizeText = size ? (size.w + '×' + size.h) : 'не удалось прочитать';
       box.innerHTML = ''
         + '<div style="font-size:18px;font-weight:700;text-align:center;margin-bottom:14px;">Подменить фотографию</div>'
-        + '<label style="display:flex;gap:12px;align-items:flex-start;background:#f0f2f5;border-radius:10px;padding:12px;cursor:pointer;">'
-        + '<span style="flex:1"><b>Подогнать новое фото под размер старого</b><br><span style="color:#626d7a">Пропорции сохраняются, недостающее место — белые поля.</span></span>'
-        + '<input id="vkps-fit" type="checkbox" checked style="width:18px;height:18px;margin-top:2px;flex:0 0 auto;">'
-        + '</label>'
-        + '<label style="display:flex;gap:12px;align-items:center;margin-top:10px;">'
+        + '<label style="display:flex;gap:12px;align-items:center;margin-bottom:10px;">'
+        + '<span style="flex:1">Подгонка под старый размер</span>'
+        + '<select id="vkps-scale" style="padding:6px 8px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
+        + '<option value="fill" selected>Заполнить (обрезать края)</option>'
+        + '<option value="blur">Вписать + размытый фон</option>'
+        + '<option value="fit">Вписать (белые поля)</option>'
+        + '</select></label>'
+        + '<label style="display:flex;gap:12px;align-items:center;">'
         + '<span style="flex:1">Максимальная сторона нового фото</span>'
         + '<select id="vkps-maxside" style="padding:6px 8px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
         + '<option value="2560" selected>2560 px (быстрее)</option>'
@@ -1099,7 +1119,7 @@
       const restore = box.querySelector('#vkps-restore');
       if (restore) restore.onclick = () => close({ restore: true, size });
       box.querySelector('#vkps-go').onclick = () => close({
-        fit: box.querySelector('#vkps-fit').checked,
+        scale: box.querySelector('#vkps-scale').value || 'fill',
         size,
         maxSide: Number(box.querySelector('#vkps-maxside').value) || 2560,
       });
@@ -1175,7 +1195,7 @@
     try {
       // Сохраняем оригинал до первой подмены, чтобы потом можно было вернуть
       if (!opts.restore && old && old.blob && !savedOrig) idbSet('orig:' + id, old.blob);
-      const saved = await swap(id, file, (opts.restore || !opts.fit) ? null : opts.size);
+      const saved = await swap(id, file, opts.restore ? null : opts.size, opts.scale || 'fill');
       rememberSwap(id);
       holdFor = null;
       const shown = await ensureFresh(id, saved, old && old.hash);

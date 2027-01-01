@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VK Photo Swap",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Подмена своего фото во ВКонтакте (vk.ru). Обходит кэш картинки.",
   "permissions": ["storage", "declarativeNetRequest", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [

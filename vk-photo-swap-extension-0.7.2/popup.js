@@ -56,6 +56,6 @@ $('#clear').addEventListener('click', async () => {
 (async () => {
   const d = await chrome.storage.local.get(['enabled', 'debug']);
   $('#enabled').checked = d.enabled !== false;
-  $('#debug').checked = d.debug !== false;
+  $('#debug').checked = d.debug === true;
   loadList();
 })();
