@@ -1091,11 +1091,12 @@
       box.innerHTML = ''
         + '<div style="font-size:18px;font-weight:700;text-align:center;margin-bottom:14px;">Подменить фотографию</div>'
         + '<label style="display:flex;gap:12px;align-items:center;margin-bottom:10px;">'
-        + '<span style="flex:1">Подгонка под старый размер</span>'
+        + '<span style="flex:1">Размер нового фото</span>'
         + '<select id="vkps-scale" style="padding:6px 8px;border-radius:8px;border:1px solid #d3d9de;font:inherit;">'
-        + '<option value="fill" selected>Заполнить (обрезать края)</option>'
-        + '<option value="blur">Вписать + размытый фон</option>'
-        + '<option value="fit">Вписать (белые поля)</option>'
+        + '<option value="none" selected>Родные пропорции (как обычная загрузка)</option>'
+        + '<option value="fill">Старый размер, заполнить (обрезать края)</option>'
+        + '<option value="blur">Старый размер, размытый фон</option>'
+        + '<option value="fit">Старый размер, белые поля</option>'
         + '</select></label>'
         + '<label style="display:flex;gap:12px;align-items:center;">'
         + '<span style="flex:1">Максимальная сторона нового фото</span>'
@@ -1195,7 +1196,10 @@
     try {
       // Сохраняем оригинал до первой подмены, чтобы потом можно было вернуть
       if (!opts.restore && old && old.blob && !savedOrig) idbSet('orig:' + id, old.blob);
-      const saved = await swap(id, file, opts.restore ? null : opts.size, opts.scale || 'fill');
+      // scale 'none' -> грузим в родных пропорциях (только downscale под 8192):
+      // именно так хранятся фото, реально загруженные через редактор VK
+      const fitBox = (opts.restore || !opts.scale || opts.scale === 'none') ? null : opts.size;
+      const saved = await swap(id, file, fitBox, opts.scale || 'none');
       rememberSwap(id);
       holdFor = null;
       const shown = await ensureFresh(id, saved, old && old.hash);
