@@ -148,17 +148,21 @@
     freshBlob = b;
   }
   function restoreSwapped() {
+    let n = 0;
+    const total = prevSrc.size;
     for (const [el, prev] of prevSrc) {
       if (el.tagName === 'IMG') {
-        if (el.src === freshBlob && prev.img) el.src = prev.img;
+        if (el.src.startsWith('blob:') && prev.img) { el.src = prev.img; n++; }
       } else {
-        if (el.style.backgroundImage.indexOf(freshBlob) !== -1 && prev.bg != null) {
+        if (el.style.backgroundImage.indexOf('blob:') !== -1 && prev.bg != null) {
           el.style.backgroundImage = prev.bg;
+          n++;
         }
       }
       el.dataset.vkpsSrc = '';
     }
     prevSrc.clear();
+    console.log('[VKPS] restoreSwapped: ' + n + '/' + total);
   }
   let guardSrc = null;
   let guardId = null;
@@ -1003,6 +1007,7 @@
         n++;
       }
     }
+    console.log('[VKPS] showEverywhere: ' + n + '/' + targets.length + ' подменено (owner=' + ownerHits + ', allow=' + allowOwnerFallback + ')');
     return n;
   }
 
