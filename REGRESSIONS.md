@@ -23,6 +23,7 @@
 | 16 | 0.9.13 | (регрессия аватарки после 0.9.12 — в диагностике) | Гипотеза: `isProfilePhoto` count:10 / тихий false на ошибке API | count:50 + логи + users.get-retry, fallback при нечитаемом аватаре | — |
 | 17 | 0.9.14 | Крякозябры в popup/manifest | Version-bump под Windows PowerShell 5.1: Get-Content читал UTF-8 как cp1251 | Обратное преобразование; bump'ы только через `[IO.File]`+UTF8 | verify.ps1 (версия) |
 | 18 | 0.9.16 | Проскакивала замена других фото (остаток) | Guard решал «главное фото» размером/близостью, а не целью | Целевой guard: `LB.stampTarget` (exact/avatar) во всех местах штампов | lib.test.js (5 кейсов) |
+| 19 | 0.9.17 | После разбивки на модули расширение глохло на VK | В Chrome у content scripts top-level `const`/`let` живут в лексическом скоупе своего скрипта и не видны соседям (в отличие от `var`/`function`) | Все top-level объявления → `var` | verify.ps1 (regex-проверка) |
 
 ## Процесс
 
