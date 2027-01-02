@@ -117,7 +117,8 @@
     return (Array.isArray(items) ? items : []).some(p => {
       if (!p) return false;
       const id = String(p.id);
-      return id === pid || id === tail;
+      return id === pid || id === tail
+        || id.split('_').pop() === tail; // обе стороны могут быть bare/full
     });
   }
 
