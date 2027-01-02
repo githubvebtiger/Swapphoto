@@ -64,7 +64,7 @@
     }
   }
 
-  const BTN_ID = 'vkps-swap';
+  var BTN_ID = 'vkps-swap';
 
   function setStatus(s) {
     const b = document.getElementById(BTN_ID);
@@ -299,7 +299,7 @@
     document.documentElement.appendChild(a);
   }
 
-  let askedId = false;
+  var askedId = false;
 
   function syncButton() {
     const bar = findActionBar();

@@ -2,28 +2,28 @@
 // state.js — Swapphoto, этап модульной разбивки.
 // Загружается в MAIN world до остальных модулей расширения.
 
-  const API_BASE = 'https://web.api.vk.ru/method/';
+  var API_BASE = 'https://web.api.vk.ru/method/';
 
-  const API_QS = 'v=5.291&client_id=6287487&vk_platform=web2';
+  var API_QS = 'v=5.291&client_id=6287487&vk_platform=web2';
 
-  let maxSide = 2560;
+  var maxSide = 2560;
 
-  let DEBUG = false;
+  var DEBUG = false;
 
-  let vkEnabled = true;
+  var vkEnabled = true;
   try {
     DEBUG = localStorage.getItem('vkps-debug') === '1';
     vkEnabled = localStorage.getItem('vkps-vkEnabled') !== '0';
   } catch (_) { /* ignore */ }
 
-  const LOG = (...a) => { if (DEBUG) console.log('[VK Photo Swap]', ...a); };
+  var LOG = (...a) => { if (DEBUG) console.log('[VK Photo Swap]', ...a); };
 
   // Чистое ядро (lib.js грузится перед нами в том же MAIN-мире)
 
-  const LB = window.VKPS_LIB;
+  var LB = window.VKPS_LIB;
   // Свой localStorage-адаптер для lib (в браузере это просто localStorage)
 
-  const vkStore = {
+  var vkStore = {
     getItem: k => { try { return localStorage.getItem(k); } catch (_) { return null; } },
     setItem: (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* ignore */ } },
   };
@@ -72,18 +72,18 @@
 
   // Нетблокирующий тост вместо alert()
 
-  let swapOwner = null; // owner_id фото, которое сейчас подменено (для hookMedia)
+  var swapOwner = null; // owner_id фото, которое сейчас подменено (для hookMedia)
   // Подменённое фото — само фото профиля? Только тогда bySwap в hookMedia
   // имеет право подменять любой userapi img (аватар на новой странице).
   // Иначе подмена фото из диалога прилёпала бы к аватарке в профиле.
 
-  let swapIsAvatar = false;
+  var swapIsAvatar = false;
 
   function vkBlocking() {
     return document.documentElement.classList.contains('vkps-hold') || Date.now() < guardUntil;
   }
 
-  let freshBlob = null;
+  var freshBlob = null;
   // Что было у элемента до подмены на blob. При отзыве blob'а возвращаем
   // исходный src/фон — иначе аватар/миниатюра остаются с мёртвой ссылкой
   // (битая картинка или плейсхолдер) до F5. Обычная Map (не WeakMap —
@@ -100,47 +100,47 @@
     freshBlob = b;
   }
 
-  const prevSrc = new Map();
+  var prevSrc = new Map();
 
-  let revokeTimer = null;
+  var revokeTimer = null;
 
-  let guardSrc = null;
+  var guardSrc = null;
 
-  let guardId = null;
+  var guardId = null;
 
-  let guardUntil = 0;
+  var guardUntil = 0;
 
-  let guardLoop = false;
+  var guardLoop = false;
 
   // Держит свежий blob на месте несколько кадров: и в просмотрщике, и в
   // галерее/профиле, куда VK мог отрисовать <img> со старым src.
 
-  const origFetch = window.fetch;
+  var origFetch = window.fetch;
 
-  const origOpen = XMLHttpRequest.prototype.open;
+  var origOpen = XMLHttpRequest.prototype.open;
 
-  const origSend = XMLHttpRequest.prototype.send;
+  var origSend = XMLHttpRequest.prototype.send;
 
-  const isApi = url => LB.isApi(url);
+  var isApi = url => LB.isApi(url);
 
   // ---------- запросы сайта: токен и id ----------
 
-  const isTokenUrl = url => !!url && /login\.vk\.ru/.test(url) && /act=web_token/.test(url);
+  var isTokenUrl = url => !!url && /login\.vk\.ru/.test(url) && /act=web_token/.test(url);
 
-  const urlToPhoto = new Map();      // pathname картинки -> "owner_id_id"
+  var urlToPhoto = new Map();      // pathname картинки -> "owner_id_id"
 
-  let TOKEN = null;
+  var TOKEN = null;
 
-  let USER_ID = null;
+  var USER_ID = null;
 
-  let lastPhoto = null;              // id из запросов (например, getEditor)
+  var lastPhoto = null;              // id из запросов (например, getEditor)
 
-  let holdFor = null;
+  var holdFor = null;
 
-  let holdGen = 0;
+  var holdGen = 0;
 
-  let shownFor = null;
+  var shownFor = null;
 
-  let pendingPick = null;
+  var pendingPick = null;
 
 function isPhotoUrl(v) { return LB.isPhotoUrl(v); }
