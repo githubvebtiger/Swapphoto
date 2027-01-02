@@ -9,11 +9,19 @@
 
   function classifyPhoto(src, id) {
     if (!src) return null;
+    // Запомненный avatar-пресет (s/v1/... без id и /u123/ в URL) — цель
+    // всегда: список заполняется только в аватар-кейсе.
+    if (swapIsAvatar && avatarPaths.length) {
+      const key = LB.avatarKey(src);
+      if (key && avatarPaths.indexOf(key) !== -1) return 'avatar';
+    }
     const pid = LB.getPhotoIdFromUrl(src);
     if (pid) return pid === id ? 'exact' : 'other';
     const meAbs = String(Math.abs(Number(String(id).split('_')[0])));
     return ownerAbs(src) === meAbs ? 'owner' : null;
   }
+
+  var seLogTick = 0;
 
   function showEverywhere(id, src) {
     if (!src || !id) return 0;
@@ -57,6 +65,10 @@
         n++;
       }
     }
-    console.log('[VKPS] showEverywhere: ' + n + '/' + targets.length + ' подменено (owner=' + ownerHits + ', allow=' + allowOwnerFallback + ')');
+    // В guard-окне это вызывается каждый кадр — логируем только результат,
+    // иначе консоль забивается сотнями строк '0/0'.
+    if (n || targets.length || (seLogTick++ % 120) === 0) {
+      console.log('[VKPS] showEverywhere: ' + n + '/' + targets.length + ' подменено (owner=' + ownerHits + ', allow=' + allowOwnerFallback + ')');
+    }
     return n;
   }

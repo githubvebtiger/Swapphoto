@@ -20,7 +20,7 @@
         ? (el.currentSrc || el.src)
         : ((getComputedStyle(el).backgroundImage || '').match(/url\(["']?(.*?)["']?\)/) || [])[1]),
       is: url => {
-        const hit = LB.stampTarget({ url: url || '', id: guardId, isAvatarCase: swapIsAvatar });
+        const hit = LB.stampTarget({ url: url || '', id: guardId, isAvatarCase: swapIsAvatar, avatarPaths });
         return hit === 'exact' || hit === 'avatar';
       },
     };

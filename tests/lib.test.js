@@ -417,3 +417,26 @@ test('stampTarget: мусор и пустота → null', () => {
   assert.equal(L.avatarPresetUrl('https://x/avatar_50.jpg'), true);
   assert.equal(L.avatarPresetUrl('https://x/imcl/abc.jpg'), false);
 });
+
+// ---------- регрессия 0.9.19: s/v1/ avatar-пресеты без id и /u123/ ----------
+
+test('stampTarget: avatarPaths — s/v1/ пресет аватара распознаётся по пути', () => {
+  const s = { id: '456_123', isAvatarCase: true, avatarPaths: ['https://sun9-7.userapi.com/s/v1/if1/abc.jpg'] };
+  // тот же путь, другой размер (query) — всё ещё аватар
+  assert.equal(L.stampTarget({ ...s, url: 'https://sun9-7.userapi.com/s/v1/if1/abc.jpg?size=50x50&quality=96' }), 'avatar');
+  assert.equal(L.stampTarget({ ...s, url: 'https://sun9-7.userapi.com/s/v1/if1/abc.jpg?size=200x200' }), 'avatar');
+  // другой путь — чужая картинка
+  assert.equal(L.stampTarget({ ...s, url: 'https://sun9-7.userapi.com/s/v1/if1/other.jpg?size=50x50' }), null);
+});
+
+test('stampTarget: avatarPaths игнорируются вне avatar-case', () => {
+  const s = { id: '456_123', isAvatarCase: false, avatarPaths: ['https://sun9-7.userapi.com/s/v1/if1/abc.jpg'] };
+  assert.equal(L.stampTarget({ ...s, url: 'https://sun9-7.userapi.com/s/v1/if1/abc.jpg?size=50x50' }), null);
+});
+
+test('avatarKey: origin+pathname без query, blob rejects', () => {
+  assert.equal(L.avatarKey('https://sun9-7.userapi.com/s/v1/if1/abc.jpg?size=50x50'),
+    'https://sun9-7.userapi.com/s/v1/if1/abc.jpg');
+  assert.equal(L.avatarKey('blob:https://vk.ru/uuid'), null);
+  assert.equal(L.avatarKey(''), null);
+});

@@ -219,6 +219,9 @@
       LOG('avatar check: photo_50 пуст (аватара нет) -> не трогаем');
       return false;
     }
+    // Путь пресета запоминаем: в s/v1/...-URL нет ни id, ни /u123/, и guard
+    // иначе не находит аватарку на странице (0 целей).
+    noteAvatarUrl(avUrl);
     let avHost = '';
     try { avHost = new URL(avUrl).host; } catch (_) { /* ignore */ }
     let target;
@@ -341,6 +344,13 @@
           photo: avParsed.photo, server: avParsed.server, hash: avParsed.hash
         });
         LOG('saveOwnerPhoto ->', JSON.stringify(avSave).slice(0, 300));
+        // Пресеты нового аватара: запоминаем пути (для guard) и bust'им кэш.
+        if (avSave) {
+          for (const k of Object.keys(avSave)) {
+            if (k.startsWith('photo_') && typeof avSave[k] === 'string') noteAvatarUrl(avSave[k]);
+          }
+          publishUrls(avSave);
+        }
         vkToast('Аватар пересобран ✓');
       } else {
         let avHost = avUrl;
@@ -457,6 +467,14 @@
     const gen = ++holdGen;
     holdFor = id;
     setFreshBlob(null);
+    // Перезагрузка страницы: путей avatar-пресетов в памяти может уже не быть
+    // (или страница открывает их заново) — освежаем photo_50 владельца, чтобы
+    // guard снова видел аватарку.
+    if (!saveRes && (USER_ID || myId())) {
+      vkRpc('users.get', { user_ids: myId(), fields: 'photo_50' })
+        .then(u => { if (u && u[0] && u[0].photo_50) { swapIsAvatar = true; noteAvatarUrl(u[0].photo_50); } })
+        .catch(() => { /* ignore */ });
+    }
     const release = setTimeout(() => {
       if (gen === holdGen) holdOff();
     }, 6000);

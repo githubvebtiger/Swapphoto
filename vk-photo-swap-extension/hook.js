@@ -55,7 +55,7 @@
           swapOwner, isAvatarCase: swapIsAvatar, hasBlob: !!freshBlob,
           now: Date.now(), guardUntil
         });
-        const hit = LB.stampTarget({ url: sv, id: guardId, isAvatarCase: swapIsAvatar });
+        const hit = LB.stampTarget({ url: sv, id: guardId, isAvatarCase: swapIsAvatar, avatarPaths });
         if (inView || (bySwap && (hit === 'exact' || hit === 'avatar'))) {
           this.style.setProperty('visibility', 'hidden', 'important');
           if (freshBlob) {
@@ -81,7 +81,7 @@
           swapOwner, isAvatarCase: swapIsAvatar, hasBlob: !!freshBlob,
           now: Date.now(), guardUntil
         });
-        const hit = LB.stampTarget({ url: String(value), id: guardId, isAvatarCase: swapIsAvatar });
+        const hit = LB.stampTarget({ url: String(value), id: guardId, isAvatarCase: swapIsAvatar, avatarPaths });
         if (inView || (bySwap && (hit === 'exact' || hit === 'avatar'))) {
           if (n === 'srcset') return;
           if (n === 'src') {

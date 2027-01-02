@@ -79,6 +79,24 @@
 
   var swapIsAvatar = false;
 
+  // Пути (origin+pathname) avatar-пресетов текущего аватар-кейса: photo_50 из
+  // users.get и пресеты из ответа saveOwnerPhoto. В этих URL нет ни photo-id,
+  // ни /u123/ — ownerOf их не видит, поэтому сверяем по списку (регрессия
+  // «заглушка аватарки не подменяется»: guard находил 0 целей на странице).
+  var avatarPaths = [];
+  try {
+    const ap = JSON.parse(localStorage.getItem('vkps-avatarPaths') || '[]');
+    if (Array.isArray(ap)) avatarPaths = ap.filter(x => typeof x === 'string');
+  } catch (_) { /* ignore */ }
+
+  function noteAvatarUrl(src) {
+    const key = LB.avatarKey(src);
+    if (!key || avatarPaths.indexOf(key) !== -1) return;
+    avatarPaths.push(key);
+    if (avatarPaths.length > 12) avatarPaths = avatarPaths.slice(-12);
+    try { localStorage.setItem('vkps-avatarPaths', JSON.stringify(avatarPaths)); } catch (_) { /* ignore */ }
+  }
+
   function vkBlocking() {
     return document.documentElement.classList.contains('vkps-hold') || Date.now() < guardUntil;
   }

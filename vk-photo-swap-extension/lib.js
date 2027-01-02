@@ -142,10 +142,28 @@
     return /(?:^|[\/\-])photo\d+_/.test(s) || /\/u\d{2,}\//.test(s) || /avatar/i.test(s);
   }
 
+  // Ключ «пресета» картинки: origin+pathname без query. У avatar-пресетов
+  // (s/v1/if1/...) все размеры делят один путь, а в самом URL нет ни photo-id,
+  // ни /u123/ — ownerOf их не видит. Поэтому аватар-шаг запоминает пути
+  // пресетов, а stampTarget сверяет по этому списку.
+  function avatarKey(src) {
+    try {
+      const u = new URL(String(src || ''));
+      if (!/^https?:$/.test(u.protocol)) return null;
+      return u.origin + u.pathname;
+    } catch (_) { return null; }
+  }
+
   function stampTarget(s) {
     s = s || {};
     const url = String(s.url || '');
     if (!url) return null;
+    // Запомненные avatar-пресеты того же владельца (аватар-кейс): путь
+    // совпал — это аватарка, штампуем независимо от формы URL.
+    if (s.isAvatarCase && s.avatarPaths && s.avatarPaths.length) {
+      const key = avatarKey(url);
+      if (key && s.avatarPaths.indexOf(key) !== -1) return 'avatar';
+    }
     const pid = getPhotoIdFromUrl(url);
     if (pid) {
       if (String(s.id) === pid) return 'exact';
@@ -288,6 +306,7 @@
     bySwapActive,
     ownerFallbackAllowed,
     avatarPresetUrl,
+    avatarKey,
     stampTarget,
     extractPhotos,
     bestSizeUrl,
