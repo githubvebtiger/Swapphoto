@@ -141,3 +141,5 @@
   let shownFor = null;
 
   let pendingPick = null;
+
+function isPhotoUrl(v) { return LB.isPhotoUrl(v); }
