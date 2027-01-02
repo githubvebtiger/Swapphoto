@@ -122,6 +122,28 @@
     });
   }
 
+  // …и это ТЕКУЩИЙ аватар, а не одна из старых копий? saveOwnerPhoto оставляет
+  // копию в альбоме profile навсегда; за несколько итераций там оседает
+  // стопка копий, и хвост-матч ловил «обычное» фото (регрессия 0.9.23:
+  // подмена обычного фото запускала аватар-шаг). Текущий аватар — самый
+  // свежий (наибольший численный id) элемент списка.
+  function isCurrentProfilePhoto(items, photoId) {
+    if (!Array.isArray(items) || !items.length) return false;
+    const pid = String(photoId);
+    const tail = pid.indexOf('_') !== -1 ? pid.split('_')[1] : pid;
+    let matched = null;
+    let maxVal = -1;
+    for (const p of items) {
+      if (!p) continue;
+      const id = String(p.id);
+      const t = id.split('_').pop();
+      const v = Number(t);
+      if (!isNaN(v) && v > maxVal) maxVal = v;
+      if (matched === null && (id === pid || id === tail || t === tail)) matched = t;
+    }
+    return matched !== null && Number(matched) === maxVal;
+  }
+
   // Можно ли hookMedia (перехват img.src) отдавать свежий blob ЛЮБОЙ photo-url
   // в guard-окне? Требует: есть подмена, она же фото профиля, есть blob,
   // окно не истекло. Иначе подменённое фото из диалога прилипало бы к
@@ -312,6 +334,7 @@
     ownerOf,
     isOwn,
     inPhotoList,
+    isCurrentProfilePhoto,
     bySwapActive,
     ownerFallbackAllowed,
     avatarPresetUrl,

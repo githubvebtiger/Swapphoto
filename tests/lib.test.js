@@ -371,6 +371,28 @@ test('inPhotoList: bare id в списке против полного id под
   assert.equal(L.inPhotoList([{ id: '1123182412_456239019' }], '456239019'), true);
 });
 
+// ---------- регрессия 0.9.23: старый аватар в альбоме ≠ текущий ----------
+
+test('isCurrentProfilePhoto: текущий аватар (самый свежий id)', () => {
+  const items = [{ id: 456239017 }, { id: 456239026 }, { id: 456239028 }];
+  assert.equal(L.isCurrentProfilePhoto(items, '1123182412_456239028'), true);
+});
+
+test('isCurrentProfilePhoto: старая копия аватара — уже не аватар-шаг', () => {
+  // saveOwnerPhoto оставляет копии в альбоме profile навсегда: подмена
+  // старой копии не должна запускать saveOwnerPhoto снова.
+  const items = [{ id: 456239017 }, { id: 456239026 }, { id: 456239028 }];
+  assert.equal(L.isCurrentProfilePhoto(items, '1123182412_456239017'), false);
+  assert.equal(L.isCurrentProfilePhoto(items, '1123182412_456239026'), false);
+  // полное совпадение со старым — тоже false
+  assert.equal(L.isCurrentProfilePhoto([{ id: '1123182412_111' }, { id: '1123182412_222' }], '1123182412_111'), false);
+  // обычный фото вне списка
+  assert.equal(L.isCurrentProfilePhoto(items, '1123182412_999999999'), false);
+  // пустой список
+  assert.equal(L.isCurrentProfilePhoto([], '1123182412_456239028'), false);
+  assert.equal(L.isCurrentProfilePhoto(null, '1123182412_456239028'), false);
+});
+
 test('bySwapActive: полный набор условий включает подмену', () => {
   const base = { swapOwner: '456', isAvatarCase: true, hasBlob: true, now: 100, guardUntil: 500 };
   assert.equal(L.bySwapActive(base), true);

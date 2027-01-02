@@ -237,36 +237,54 @@
     try { avHost = new URL(avUrl).host; } catch (_) { /* ignore */ }
     let target;
     try { target = await colorFingerprint(jpeg, true); } catch (e) { LOG('avatar check: fingerprint', e); return true; }
+    let checked = 0;
     for (let attempt = 0; attempt < 8; attempt++) {
       try {
         const bust = avUrl + (avUrl.includes('?') ? '&' : '?') + 'vkps=' + Date.now();
         // 'no-store' — единственное валидное значение RequestCache здесь.
         // ('no-vkStore' после разбивки → TypeError на каждой попытке →
         // catch/break → ложный 'stale' → копия фото. Регрессия 0.9.22.)
-        const r = await origFetch(bust, { cache: 'no-store' });
+        const ctl = new AbortController();
+        const to = setTimeout(() => ctl.abort(), 5000);
+        let r;
+        try { r = await origFetch(bust, { cache: 'no-store', signal: ctl.signal }); }
+        finally { clearTimeout(to); }
         const cur = await colorFingerprint(await r.blob());
+        checked++;
         const diff = Math.hypot(target[0] - cur[0], target[1] - cur[1], target[2] - cur[2]);
         LOG('avatar check', attempt, 'host', avHost, 'diff', Math.round(diff));
         if (diff < 40) return false;
-      } catch (e) { LOG('avatar check fetch', e); break; }
+      } catch (e) {
+        LOG('avatar check attempt', attempt, 'не удалась:', (e && e.message) || e);
+      }
       // Растущая пауза: 2,3,4,5,6,7,8 c — до ~35 c. Пересборка пресета на
       // сервере иногда занимает дольше 12 c, а ложный 'stale' стоит копии
       // фото в альбоме.
       await new Promise(res => setTimeout(res, 1000 * (attempt + 2)));
+    }
+    if (checked === 0) {
+      // Ни одной успешной проверки — сравнивать было нечем. Раньше это
+      // означало «stale → копия»; теперь считаем свежим: savePhotoEditor
+      // пресет пересобирает сам, а лишняя копия хуже заглушки (0.9.23).
+      LOG('avatar check: 0 успешных проверок -> считаем свежим (без копии)');
+      return false;
     }
     LOG('avatar check: 8 попыток, diff остался большим -> stale');
     return true;
   }
 
   // Подменённое фото — это фото профиля (аватар)? Ищем его id в системном
-  // альбоме «profile». Иначе swap обычного фото (из сообщений, альбома)
-  // запускал бы saveOwnerPhoto и превращал любое фото в аватарку.
+  // альбоме «profile» И требуем, чтобы это был самый свежий элемент: старые
+  // копии от прошлых saveOwnerPhoto оседают в альбоме, и обычный хвост-матч
+  // ловил не тот фото (регрессия 0.9.23). Иначе swap обычного фото (из
+  // сообщений, альбома) запускал бы saveOwnerPhoto и превращал любое фото
+  // в аватарку.
 
   async function isProfilePhoto(photoId) {
     try {
       const r = await vkRpc('photos.get', { owner_id: myId(), album_id: 'profile', count: 50 });
       const items = (r && r.items) || [];
-      const found = LB.inPhotoList(items, photoId);
+      const found = LB.isCurrentProfilePhoto(items, photoId);
       LOG('isProfilePhoto', photoId, '->', found,
         '| ids:', items.map(p => p && p.id).join(','));
       return found;
