@@ -354,3 +354,33 @@ vk.ru не резолвится системным DNS (SERVFAIL на 192.168.0.
 31375.4adba19e.js:125 [VKPS] showEverywhere: 0/0 подменено (owner=0, allow=false)
 31375.4adba19e.js:125 [VK Photo Swap] refreshed 0 0
 31375.4adba19e.js:125 [VKPS] showEverywhere: 0/0 подменено (owner=0, allow=false)
+
+
+
+
+
+[VK Photo Swap] detected photo id: 1123182412_456239028
+31375.4adba19e.js:125 [VK Photo Swap] upload file {"sha":"e04da2b2b8c3397a61238e5b79f650664d60cc381d3ccd2309e8d4fd","secret":"-4153590393171851105","meta":{"height":"1036","kid":"9daa5384eeca39d57054aa571aea8846","thumbhash":"IAgKDQC1eb9SiFa2mnx3V6J/
+31375.4adba19e.js:125 [VK Photo Swap] savePhotoEditor -> [{…}]
+31375.4adba19e.js:125 [VK Photo Swap] isProfilePhoto 1123182412_456239028 -> true | ids: 456239017,456239026,456239028
+31375.4adba19e.js:125 [VK Photo Swap] avatar case? true
+31375.4adba19e.js:125 [VK Photo Swap] avatar check fetch TypeError: Failed to execute 'fetch' on 'Window': Failed to read the 'cache' property from 'RequestInit': The provided value 'no-vkStore' is not a valid enum value of type RequestCache.
+    at avatarStale (flow.js:243:25)
+    at async vkSwap (flow.js:312:21)
+    at async vkRun (boot.js:46:21)
+31375.4adba19e.js:125 [VK Photo Swap] avatar check: 8 попыток, diff остался большим -> stale
+31375.4adba19e.js:125 [VK Photo Swap] avatar stale? true
+31375.4adba19e.js:125 [VK Photo Swap] getOwnerPhotoUploadServer -> {"upload_url":"https://pu.vk.ru/c906028/ss2304/upload.php?_query=eyJhY3QiOiJvd25lcl9waG90byIsInNhdmUiOjEsImFwaV93cmFwIjp7InNlcnZlciI6OTk5LCJwaG90byI6IntyZXN1bHR9IiwibWlkIjoxMTIzMTgyNDEyLCJoYXNoIjoiNzQ0OGY5M2Y0MDVkZmQ1YzQ0NGY1ZDRhYWJiODQ5NDIiLCJtZXNzYWdlX2NvZGUiOjIsInByb2ZpbGVfYWlkIjotNn0sIm9pZCI6MTE
+31375.4adba19e.js:125 [VK Photo Swap] avatar upload -> {"server":999,"photo":"eyJvaWQiOjExMjMxODI0MTIsInBob3RvIjp7Im1hcmtlcnNfcmVzdGFydGVkIjp0cnVlLCJwaG90byI6IjA2MjRkMDZhM2E6eiIsInNpemVzIjpbXSwibGF0aXR1ZGUiOjAsImxvbmdpdHVkZSI6MCwia2lkIjoiOWRhYTUzODRlZWNhMzFkNTcwNTRhYTU3M2FlYTg4NDYiLCJzaXplczIiOltbInMiLCI1ZDNkZTFkMzQ1ZWVmZjQwMmRiYjhlNDY5NDQ4ZGFlNDAwMWM3N
+31375.4adba19e.js:125 [VK Photo Swap] saveOwnerPhoto -> {"photo_hash":"4f43bc261889ddc41d9187133d8c6f21","photo_src":"https://sun9-50.vkuserphoto.ru/245v-8upg2HZXPH5ghqwDB0QwCdqsXA5agi71w/FZLgHUbcNOk.jpg","photo_src_big":"https://sun9-85.vkuserphoto.ru/ctuPhoTbRsKDZJHCcJy25lLhi3mEDFjj0cKv9A/Zod-ZPvzgaE.jpg","photo_src_small":"https://sun9-67.vkuserphoto.
+31375.4adba19e.js:125 [VK Photo Swap] refreshed 0 0
+31375.4adba19e.js:125 [VK Photo Swap] refreshed 0 0
+31375.4adba19e.js:125 [VKPS] showEverywhere: 0/0 подменено (owner=0, allow=true)
+331375.4adba19e.js:125 [VK Photo Swap] refreshed 0 0
+11531375.4adba19e.js:125 [VK Photo Swap] refreshed 0 0
+31375.4adba19e.js:125 [VKPS] showEverywhere: 0/0 подменено (owner=0, allow=true)
+11931375.4adba19e.js:125 [VK Photo Swap] refreshed 0 0
+31375.4adba19e.js:125 [VKPS] showEverywhere: 0/0 подменено (owner=0, allow=true)
+12031375.4adba19e.js:125 [VK Photo Swap] refreshed 0 0
+31375.4adba19e.js:125 [VKPS] showEverywhere: 0/0 подменено (owner=0, allow=true)
+8231375.4adba19e.js:125 [VK Photo Swap] refreshed 0 0
