@@ -358,6 +358,19 @@ test('inPhotoList: фото профиля находится (и не нахо�
   assert.equal(L.inPhotoList(null, '456'), false);
 });
 
+// ---------- регрессия 0.9.20: photos.get отдаёт id без owner-префикса ----------
+
+test('inPhotoList: bare id в списке против полного id подмены', () => {
+  // Лог 0.9.20: подменено '1123182412_456239019', альбом profile вернул
+  // [{id:456239017},{id:456239019}] — хвост совпал, фото всё же из профиля.
+  const items = [{ id: 456239017 }, { id: 456239019 }];
+  assert.equal(L.inPhotoList(items, '1123182412_456239019'), true);
+  // другой хвост — не аватар
+  assert.equal(L.inPhotoList(items, '1123182412_999999999'), false);
+  // обратное: id подмены bare, в списке полный
+  assert.equal(L.inPhotoList([{ id: '1123182412_456239019' }], '456239019'), true);
+});
+
 test('bySwapActive: полный набор условий включает подмену', () => {
   const base = { swapOwner: '456', isAvatarCase: true, hasBlob: true, now: 100, guardUntil: 500 };
   assert.equal(L.bySwapActive(base), true);

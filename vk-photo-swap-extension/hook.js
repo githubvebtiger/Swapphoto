@@ -17,8 +17,13 @@
       el.dataset.vkpsSrc = '';
     }
     prevSrc.clear();
-    console.log('[VKPS] restoreSwapped: ' + n + '/' + total);
+    // В guard-окне вызывается каждый кадр с пустой картой — не спамим '0/0'.
+    if (n || total || (rsLogTick++ % 120) === 0) {
+      console.log('[VKPS] restoreSwapped: ' + n + '/' + total);
+    }
   }
+
+  var rsLogTick = 0;
 
   function startGuard(src, id, ms) {
     guardSrc = src;

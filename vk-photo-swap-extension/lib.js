@@ -108,9 +108,17 @@
   // Подменённое фото есть в списке фото профиля (системный альбом 'profile')?
   // Только avatar-case даёт(extension) право трогать чужой рендер: аватарку
   // на новой странице и owner-fallback в showEverywhere.
+  // photos.get в algunos ответах отдаёт id БЕЗ owner-префикса (лог 0.9.20:
+  // подменено '1123182412_456239019', в списке '456239019') — поэтому
+  // сверяем и полный id, и хвост. Альбом свой, ложных пар практически нет.
   function inPhotoList(items, photoId) {
     const pid = String(photoId);
-    return (Array.isArray(items) ? items : []).some(p => p && String(p.id) === pid);
+    const tail = pid.indexOf('_') !== -1 ? pid.split('_')[1] : pid;
+    return (Array.isArray(items) ? items : []).some(p => {
+      if (!p) return false;
+      const id = String(p.id);
+      return id === pid || id === tail;
+    });
   }
 
   // Можно ли hookMedia (перехват img.src) отдавать свежий blob ЛЮБОЙ photo-url
