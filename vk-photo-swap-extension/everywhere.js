@@ -1,3 +1,4 @@
+'use strict';
 // everywhere.js — Swapphoto, этап модульной разбивки.
 // Загружается в MAIN world до остальных модулей расширения.
 
