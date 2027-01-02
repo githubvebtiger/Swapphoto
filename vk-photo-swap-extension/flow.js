@@ -181,13 +181,23 @@
   }
 
   // Средний цвет картинки, уменьшенной до 8×8 — грубый «отпечаток» для
-  // сравнения аватара с новым фото.
-
-  async function colorFingerprint(file) {
+  // сравнения аватара с новым фото. При cropSquare — сначала центральный
+  // квадратный кроп: avatar-пресет (photo_50 и другие) — это кроп КАДРА, а
+  // не весь кадр. Без кропа среднее цветного прямоугольника сравнивалось со
+  // средним квадрата, diff оставался большим всегда → «stale» → saveOwnerPhoto
+  // создавал копию фото вместо пересборки (регрессия 0.9.21).
+  async function colorFingerprint(file, cropSquare) {
     const bmp = await createImageBitmap(file);
+    let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height;
+    if (cropSquare && bmp.width !== bmp.height) {
+      const side = Math.min(bmp.width, bmp.height);
+      sx = (bmp.width - side) / 2;
+      sy = (bmp.height - side) / 2;
+      sw = sh = side;
+    }
     const c = new OffscreenCanvas(8, 8);
     const ctx = c.getContext('2d');
-    ctx.drawImage(bmp, 0, 0, 8, 8);
+    ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, 8, 8);
     bmp.close();
     const d = ctx.getImageData(0, 0, 8, 8).data;
     let r = 0, g = 0, b = 0;
@@ -196,9 +206,10 @@
     return [r / n, g / n, b / n];
   }
 
-  // Avатар устарел? Тянем photo_50 и сверяем цвет с новым фото. До 6 попыток
-  // с паузами — пересборка пресета на сервере занимает время.
-  // Возвращает: false — свежий (или аватара нет вообще), true — устарел.
+  // Avатар устарел? Тянем photo_50 и сверяем цвет с новым фото (центральным
+  // кропом). До 8 попыток с растущей паузой — пересборка пресета на сервере
+  // занимает время. Возвращает: false — свежий (или аватара нет вообще),
+  // true — устарел.
 
   async function avatarStale(jpeg) {
     let avUrl = null;
@@ -225,8 +236,8 @@
     let avHost = '';
     try { avHost = new URL(avUrl).host; } catch (_) { /* ignore */ }
     let target;
-    try { target = await colorFingerprint(jpeg); } catch (e) { LOG('avatar check: fingerprint', e); return true; }
-    for (let attempt = 0; attempt < 6; attempt++) {
+    try { target = await colorFingerprint(jpeg, true); } catch (e) { LOG('avatar check: fingerprint', e); return true; }
+    for (let attempt = 0; attempt < 8; attempt++) {
       try {
         const bust = avUrl + (avUrl.includes('?') ? '&' : '?') + 'vkps=' + Date.now();
         const r = await origFetch(bust, { cache: 'no-vkStore' });
@@ -235,9 +246,12 @@
         LOG('avatar check', attempt, 'host', avHost, 'diff', Math.round(diff));
         if (diff < 40) return false;
       } catch (e) { LOG('avatar check fetch', e); break; }
-      await new Promise(res => setTimeout(res, 2000));
+      // Растущая пауза: 2,3,4,5,6,7,8 c — до ~35 c. Пересборка пресета на
+      // сервере иногда занимает дольше 12 c, а ложный 'stale' стоит копии
+      // фото в альбоме.
+      await new Promise(res => setTimeout(res, 1000 * (attempt + 2)));
     }
-    LOG('avatar check: 6 попыток, diff остался большим -> stale');
+    LOG('avatar check: 8 попыток, diff остался большим -> stale');
     return true;
   }
 
