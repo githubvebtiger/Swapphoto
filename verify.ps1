@@ -20,11 +20,14 @@ node --test tests/
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 Write-Host '== module scope check =='
-# Регрессия 0.9.17: top-level const/let в модулях не видны другим content
-# scripts Chrome (свой лексический скоуп на скрипт). Только var/function.
+# Регрессия 0.9.17: top-level const/let в модулях MAIN world не видны другим
+# content scripts Chrome (свой лексический скоуп на скрипт). Только var.
+# Проверяем ровно список MAIN-world модулей: lib у них общий, background —
+# одиночный service worker, bridge — свой isolated world.
 $sc = 0
-Get-ChildItem "$ext\*.js" | Where-Object { $_.Name -ne 'lib.js' -and $_.Name -ne 'popup.js' } | ForEach-Object {
-  Select-String -Path $_.FullName -Pattern '^  (const|let) ' | ForEach-Object {
+$mods = 'state','ui','hook','flow','viewer','everywhere','boot'
+foreach ($name in $mods) {
+  Select-String -Path (Join-Path $ext "$name.js") -Pattern '^  (const|let) ' | ForEach-Object {
     Write-Host "  FAIL $($_.Filename):$($_.LineNumber) -> var"; $sc++
   }
 }
