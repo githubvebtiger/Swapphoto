@@ -58,4 +58,18 @@ if ($ph -notmatch [regex]::Escape($mv)) {
   exit 1
 }
 Write-Host "  ok $mv"
+
+# RequestCache enum: 'no-vkStore' после разбивки ронял avatarStale (0.9.22).
+Write-Host '== request-cache enum check =='
+$validCache = @('default', 'no-store', 'reload', 'force-cache', 'only-if-cached')
+$rc = 0
+Select-String -Path "$ext\*.js" -Pattern "cache:\s*'([^']*)'" | ForEach-Object {
+  $val = $_.Matches[0].Groups[1].Value
+  if ($validCache -notcontains $val) {
+    Write-Host "  FAIL $($_.Filename):$($_.LineNumber): cache: '$val' — не RequestCache"
+    $rc++
+  }
+}
+if ($rc -gt 0) { exit 1 }
+Write-Host '  ok'
 Write-Host '== all green =='

@@ -240,7 +240,10 @@
     for (let attempt = 0; attempt < 8; attempt++) {
       try {
         const bust = avUrl + (avUrl.includes('?') ? '&' : '?') + 'vkps=' + Date.now();
-        const r = await origFetch(bust, { cache: 'no-vkStore' });
+        // 'no-store' — единственное валидное значение RequestCache здесь.
+        // ('no-vkStore' после разбивки → TypeError на каждой попытке →
+        // catch/break → ложный 'stale' → копия фото. Регрессия 0.9.22.)
+        const r = await origFetch(bust, { cache: 'no-store' });
         const cur = await colorFingerprint(await r.blob());
         const diff = Math.hypot(target[0] - cur[0], target[1] - cur[1], target[2] - cur[2]);
         LOG('avatar check', attempt, 'host', avHost, 'diff', Math.round(diff));
