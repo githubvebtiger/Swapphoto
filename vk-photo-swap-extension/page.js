@@ -949,6 +949,10 @@
       return r.width > 180 && r.height > 120;
     });
     if (marked.length) return marked.slice(0, 2);
+    // Fallback для редизайна просмотрщика — только когда он открыт. Иначе
+    // «два самых больших img» — это тайлы сетки «Мои фотографии», и guard
+    // прилепливал бы blob подменённого фото на соседние фото.
+    if (!viewerRoot()) return [];
     return [...document.querySelectorAll('img')].filter(img => {
       const r = img.getBoundingClientRect();
       return r.width > 180 && r.height > 180 && r.bottom > 0 && r.right > 0 && r.top < innerHeight;
@@ -961,6 +965,7 @@
 
   function mainViewerBgs() {
     const out = [];
+    if (!viewerRoot()) return out; // без просмотрщика это тайлы/обложки сетки
     for (const el of document.querySelectorAll('div')) {
       const bg = getComputedStyle(el).backgroundImage;
       if (!bg || bg === 'none' || !bg.includes('url(')) continue;
@@ -1091,15 +1096,20 @@
       img.style.removeProperty('visibility');
     }
     let backs = 0;
-    for (const el of document.querySelectorAll('[style*="userapi"], [style*="vkuserphoto"], [style*="userphoto"]')) {
-      const r = el.getBoundingClientRect();
-      if (r.width < 80 || r.height < 80) continue;
-      if (el.dataset.vkpsSrc === src) continue;
-      el.dataset.vkpsSrc = src;
-      el.style.backgroundImage = `url("${src}")`;
-      el.style.backgroundSize = el.style.backgroundSize || 'cover';
-      el.style.backgroundPosition = el.style.backgroundPosition || 'center';
-      backs++;
+    // Только внутри просмотрщика: этот цикл не классифицирует картинки,
+    // document-wide он красил бы любой userapi-фон на странице, включая
+    // тайлы сетки с чужими фото.
+    if (viewerRoot()) {
+      for (const el of document.querySelectorAll('[style*="userapi"], [style*="vkuserphoto"], [style*="userphoto"]')) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 80 || r.height < 80) continue;
+        if (el.dataset.vkpsSrc === src) continue;
+        el.dataset.vkpsSrc = src;
+        el.style.backgroundImage = `url("${src}")`;
+        el.style.backgroundSize = el.style.backgroundSize || 'cover';
+        el.style.backgroundPosition = el.style.backgroundPosition || 'center';
+        backs++;
+      }
     }
     const bgs = imgs.length ? [] : mainViewerBgs();
     for (const el of bgs) {
@@ -1226,13 +1236,13 @@
     if (src) {
       setFreshBlob(src);
       ok = showOnViewer(src);
-      showEverywhere(id, src);
       suppressStale();
       for (let i = 0; i < 4; i++) {
-        await new Promise(r => setTimeout(r, 200));
+        // По подмене прямо с сетки (без просмотрщика) ok может нести
+        // только showEverywhere — иначе всегда вылезало бы «нужен F5».
+        ok = showOnViewer(src) || showEverywhere(id, src) > 0 || ok;
         if (gen !== holdGen) return false;
-        ok = showOnViewer(src) || ok;
-        showEverywhere(id, src);
+        await new Promise(r => setTimeout(r, 200));
       }
     }
     clearTimeout(release);
