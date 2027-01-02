@@ -942,18 +942,20 @@
 
   function bestSizeUrl(photo) { return L.bestSizeUrl(photo); }
 
+  // Всё ищется ВНУТРИ корня просмотрщика. Document-wide варианты ловушка:
+  // сетка «Мои фотографии» построена на MediaView-компонентах, и
+  // [class*="MediaView"] img матчит её тайлы даже с закрытым просмотрщиком —
+  // guard прилепливал бы blob подменённого фото на соседние фото сетки.
   function mainViewerImgs() {
-    const marked = [...document.querySelectorAll('img.vkuiImageBase__img, img#pv_photo, header.MediaViewHeader ~ * img, [class*="MediaView"] img')].filter(img => {
+    const root = viewerRoot();
+    if (!root) return [];
+    const marked = [...root.querySelectorAll('img.vkuiImageBase__img, img#pv_photo, header.MediaViewHeader ~ * img, [class*="MediaView"] img')].filter(img => {
       if (!isVisible(img)) return false;
       const r = img.getBoundingClientRect();
       return r.width > 180 && r.height > 120;
     });
     if (marked.length) return marked.slice(0, 2);
-    // Fallback для редизайна просмотрщика — только когда он открыт. Иначе
-    // «два самых больших img» — это тайлы сетки «Мои фотографии», и guard
-    // прилепливал бы blob подменённого фото на соседние фото.
-    if (!viewerRoot()) return [];
-    return [...document.querySelectorAll('img')].filter(img => {
+    return [...root.querySelectorAll('img')].filter(img => {
       const r = img.getBoundingClientRect();
       return r.width > 180 && r.height > 180 && r.bottom > 0 && r.right > 0 && r.top < innerHeight;
     }).sort((a, b) => {
@@ -965,8 +967,11 @@
 
   function mainViewerBgs() {
     const out = [];
-    if (!viewerRoot()) return out; // без просмотрщика это тайлы/обложки сетки
-    for (const el of document.querySelectorAll('div')) {
+    // Как и с img: только внутри просмотрщика, иначе за его спиной
+    // красились бы фоны сетки с другими фото.
+    const root = viewerRoot();
+    if (!root) return out;
+    for (const el of root.querySelectorAll('div')) {
       const bg = getComputedStyle(el).backgroundImage;
       if (!bg || bg === 'none' || !bg.includes('url(')) continue;
       const r = el.getBoundingClientRect();
