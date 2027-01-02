@@ -84,7 +84,7 @@
 
   // ---------- API ----------
 
-  async function vkApi(method, params) {
+  async function vkRpc(method, params) {
     const body = new URLSearchParams({ ...params, access_token: TOKEN });
     const r = await origFetch(`${API_BASE}${method}?${API_QS}`, {
       method: 'POST',
@@ -99,9 +99,9 @@
   async function getUploadUrl(photoId) {
     let r;
     try {
-      r = await vkApi('photos.getPhotoEditorUploadServer', {});
+      r = await vkRpc('photos.getPhotoEditorUploadServer', {});
     } catch (e) {
-      r = await vkApi('photos.getPhotoEditorUploadServer', { photo: photoId });
+      r = await vkRpc('photos.getPhotoEditorUploadServer', { photo: photoId });
     }
     const url = r.upload_url || r.url ||
       Object.values(r).find(v => typeof v === 'string' && v.startsWith('https://'));
@@ -205,7 +205,7 @@
     let getErr = null;
     for (let i = 0; i < 2 && avUrl === null && !getErr; i++) {
       try {
-        const u = await vkApi('users.get', { user_ids: myId(), fields: 'photo_50' });
+        const u = await vkRpc('users.get', { user_ids: myId(), fields: 'photo_50' });
         avUrl = (u && u[0] && u[0].photo_50) || '';
       } catch (e) { getErr = e; LOG('avatar check: users.get попытка', i, e); }
     }
@@ -244,7 +244,7 @@
 
   async function isProfilePhoto(photoId) {
     try {
-      const r = await vkApi('photos.get', { owner_id: myId(), album_id: 'profile', count: 50 });
+      const r = await vkRpc('photos.get', { owner_id: myId(), album_id: 'profile', count: 50 });
       const items = (r && r.items) || [];
       const found = LB.inPhotoList(items, photoId);
       LOG('isProfilePhoto', photoId, '->', found,
@@ -276,7 +276,7 @@
     }
 
     setStatus('сохраняю на сервере…');
-    const res = await vkApi('photos.savePhotoEditor', { response_json: text, photo: photoId });
+    const res = await vkRpc('photos.savePhotoEditor', { response_json: text, photo: photoId });
     LOG('savePhotoEditor ->', res);
     publishUrls(res);
 
@@ -299,7 +299,7 @@
         return res;
       }
       setStatus('пересобираю аватар…');
-      const avRes = await vkApi('photos.getOwnerPhotoUploadServer', {});
+      const avRes = await vkRpc('photos.getOwnerPhotoUploadServer', {});
       LOG('getOwnerPhotoUploadServer ->', JSON.stringify(avRes).slice(0, 300));
       // VK может вернуть vk.com/userapi.com — зеркалируем на .ru-домены,
       // которые покрыты host_permissions расширения.
@@ -337,7 +337,7 @@
       try { avParsed = JSON.parse(avText); } catch (_) { /* ignore */ }
       LOG('avatar upload ->', avText.slice(0, 300));
       if (avParsed && avParsed.photo && avParsed.hash && avParsed.server) {
-        const avSave = await vkApi('photos.saveOwnerPhoto', {
+        const avSave = await vkRpc('photos.saveOwnerPhoto', {
           photo: avParsed.photo, server: avParsed.server, hash: avParsed.hash
         });
         LOG('saveOwnerPhoto ->', JSON.stringify(avSave).slice(0, 300));
@@ -411,7 +411,7 @@
   async function photoRemoteUrl(photoId, saveRes) {
     let url = findPhotoUrl(saveRes, 0);
     if (url) return url;
-    const r = await vkApi('photos.getById', { photos: photoId, photo_sizes: 1 });
+    const r = await vkRpc('photos.getById', { photos: photoId, photo_sizes: 1 });
     publishUrls(r);
     const photo = Array.isArray(r) ? r[0] : (r && (r.items ? r.items[0] : r));
     return bestSizeUrl(photo) || findPhotoUrl(r, 0);
@@ -534,7 +534,7 @@
 
   async function originalSize(photoId) {
     try {
-      const r = await vkApi('photos.getById', { photos: photoId, photo_sizes: 1 });
+      const r = await vkRpc('photos.getById', { photos: photoId, photo_sizes: 1 });
       publishUrls(r);
       const photo = Array.isArray(r) ? r[0] : (r && (r.items ? r.items[0] : r));
       if (photo && photo.orig_photo && photo.orig_photo.width && photo.orig_photo.height) {

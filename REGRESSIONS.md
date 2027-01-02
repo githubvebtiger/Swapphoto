@@ -24,6 +24,7 @@
 | 17 | 0.9.14 | Крякозябры в popup/manifest | Version-bump под Windows PowerShell 5.1: Get-Content читал UTF-8 как cp1251 | Обратное преобразование; bump'ы только через `[IO.File]`+UTF8 | verify.ps1 (версия) |
 | 18 | 0.9.16 | Проскакивала замена других фото (остаток) | Guard решал «главное фото» размером/близостью, а не целью | Целевой guard: `LB.stampTarget` (exact/avatar) во всех местах штампов | lib.test.js (5 кейсов) |
 | 19 | 0.9.17 | После разбивки на модули расширение глохло на VK | В Chrome у content scripts top-level `const`/`let` живут в лексическом скоупе своего скрипта и не видны соседям (в отличие от `var`/`function`) | Все top-level объявления → `var` | verify.ps1 (regex-проверка) |
+| 20 | 0.9.18 | VK сама падала: `window.vkApi.setApiConfig is not a function`, «модули ВК не грузятся» | В старом page.js `function api` жила в IIFE; при разбивке её переименовали в `vkApi` — top-level функция легла на window и затёрла глобал `window.vkApi` самой ВК (VK core_spa ждала свой объект) | `vkApi` → `vkRpc` в flow.js | verify.ps1 (blocklist VK-глобалов) |
 
 ## Процесс
 

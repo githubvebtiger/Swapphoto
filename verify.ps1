@@ -34,6 +34,22 @@ foreach ($name in $mods) {
 if ($sc -gt 0) { exit 1 }
 Write-Host '  ok'
 
+Write-Host '== vk-global collision check =='
+# Регрессия 0.9.18: top-level function/var попадают на window и затирают
+# глобалы самой ВК (flow.js объявил function vkApi -> window.vkApi -> VK
+# core_spa умерло на vkApi.setApiConfig). Имена объявлений не должны
+# пересекаться с известными глобалами ВК.
+$vkGlobals = 'vkApi','vkRouter','vkElements','vkPortal','vkUx','vk','VK','Modules','Editor','LocationHash','window','history','location','fetch','open','send','close','name','top','parent','status','length'
+$cc = 0
+foreach ($name in $mods) {
+  Select-String -Path (Join-Path $ext "$name.js") -Pattern '^(?:  )?(?:async )?(?:function|class) (\w+)|^  (?:var|const|let) (\w+)' | ForEach-Object {
+    $decl = if ($_.Matches[0].Groups[1].Value) { $_.Matches[0].Groups[1].Value } else { $_.Matches[0].Groups[2].Value }
+    if ($vkGlobals -contains $decl) { Write-Host "  FAIL $name.js: '$decl' collides with a VK global"; $cc++ }
+  }
+}
+if ($cc -gt 0) { exit 1 }
+Write-Host '  ok'
+
 Write-Host '== version consistency =='
 $mv = (Get-Content "$ext\manifest.json" -Raw | ConvertFrom-Json).version
 $ph = [IO.File]::ReadAllText("$ext\popup.html", [Text.Encoding]::UTF8)
