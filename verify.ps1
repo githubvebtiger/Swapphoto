@@ -1,5 +1,5 @@
 ﻿# verify.ps1 -- полная проверка перед коммитом (Windows, pwsh).
-#   .\verify.ps1
+#   pwsh -ExecutionPolicy Bypass -File .\verify.ps1
 # Синтаксис всех JS + юнит-тесты + версия manifest == версия popup.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
