@@ -20,4 +20,6 @@ jobs:
             node --check "$f" || exit 1
           done
       - name: Unit tests
-        run: node --test tests/
+        # без аргумента: дефолтный поиск Node находит tests/**/*.test.js
+        # (на Linux `node --test tests/` резолвится как модуль и падает)
+        run: node --test
