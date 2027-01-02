@@ -460,29 +460,44 @@
     return [r / n, g / n, b / n];
   }
 
-  // Avатар устарел? Тянем photo_50 и сверяем цвет с новым фото. До 4 попыток
+  // Avатар устарел? Тянем photo_50 и сверяем цвет с новым фото. До 6 попыток
   // с паузами — пересборка пресета на сервере занимает время.
+  // Возвращает: false — свежий (или аватара нет вообще), true — устарел.
   async function avatarStale(jpeg) {
     let avUrl = null;
-    try {
-      const uid = myId();
-      const u = await api('users.get', { user_ids: uid, fields: 'photo_50' });
-      avUrl = u && u[0] && u[0].photo_50;
-    } catch (e) { LOG('avatar check: users.get', e); }
-    if (!avUrl) return false;
+    let getErr = null;
+    for (let i = 0; i < 2 && avUrl === null && !getErr; i++) {
+      try {
+        const u = await api('users.get', { user_ids: myId(), fields: 'photo_50' });
+        avUrl = (u && u[0] && u[0].photo_50) || '';
+      } catch (e) { getErr = e; LOG('avatar check: users.get попытка', i, e); }
+    }
+    if (getErr) {
+      // Аватар не прочитали — проверить нечем. Считаем устаревшим: лучше
+      // лишний saveOwnerPhoto, чем заглушка у всех.
+      LOG('avatar check: users.get не удался -> fallback');
+      return true;
+    }
+    if (!avUrl) {
+      LOG('avatar check: photo_50 пуст (аватара нет) -> не трогаем');
+      return false;
+    }
+    let avHost = '';
+    try { avHost = new URL(avUrl).host; } catch (_) { /* ignore */ }
     let target;
-    try { target = await colorFingerprint(jpeg); } catch (e) { LOG('avatar check: fingerprint', e); return false; }
-    for (let attempt = 0; attempt < 4; attempt++) {
+    try { target = await colorFingerprint(jpeg); } catch (e) { LOG('avatar check: fingerprint', e); return true; }
+    for (let attempt = 0; attempt < 6; attempt++) {
       try {
         const bust = avUrl + (avUrl.includes('?') ? '&' : '?') + 'vkps=' + Date.now();
         const r = await origFetch(bust, { cache: 'no-store' });
         const cur = await colorFingerprint(await r.blob());
         const diff = Math.hypot(target[0] - cur[0], target[1] - cur[1], target[2] - cur[2]);
-        LOG('avatar check', attempt, 'diff', Math.round(diff));
+        LOG('avatar check', attempt, 'host', avHost, 'diff', Math.round(diff));
         if (diff < 40) return false;
       } catch (e) { LOG('avatar check fetch', e); break; }
       await new Promise(res => setTimeout(res, 2000));
     }
+    LOG('avatar check: 6 попыток, diff остался большим -> stale');
     return true;
   }
 
@@ -491,9 +506,16 @@
   // запускал бы saveOwnerPhoto и превращал любое фото в аватарку.
   async function isProfilePhoto(photoId) {
     try {
-      const r = await api('photos.get', { owner_id: myId(), album_id: 'profile', count: 10 });
-      return L.inPhotoList((r && r.items) || [], photoId);
-    } catch (e) { LOG('isProfilePhoto', e); return false; }
+      const r = await api('photos.get', { owner_id: myId(), album_id: 'profile', count: 50 });
+      const items = (r && r.items) || [];
+      const found = L.inPhotoList(items, photoId);
+      LOG('isProfilePhoto', photoId, '->', found,
+        '| ids:', items.map(p => p && p.id).join(','));
+      return found;
+    } catch (e) {
+      LOG('isProfilePhoto: ошибка API -> считаем НЕ аватаром', e);
+      return false;
+    }
   }
 
   async function swap(photoId, file, box, mode) {
@@ -529,6 +551,7 @@
       const isAv = await isProfilePhoto(photoId);
       swapIsAvatar = isAv;
       LOG('avatar case?', isAv);
+      if (!isAv) LOG('avatar step пропущен: фото не из профиля');
       if (isAv) {
       setStatus('обновляю аватар…');
       const stale = await avatarStale(jpeg);
