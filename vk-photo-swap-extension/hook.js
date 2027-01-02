@@ -48,13 +48,15 @@
         const sv = String(v);
         if (!isPhotoUrl(sv)) { srcDesc.set.call(this, v); return; }
         const inView = vkBlocking() && inViewer(this);
-        // Guard-окно после подмены: любой userapi img получает blob (включая
-        // аватар на новой странице). Правила — в LB.bySwapActive (тестируется).
+        // Guard-окно после подмены: blob получают только ЦЕЛЕВЫЕ url — само
+        // подменённое фото (exact) или пресет его аватара (avatar). Любая
+        // прочая photo-картинка страницы остаётся своей (этап 4).
         const bySwap = LB.bySwapActive({
           swapOwner, isAvatarCase: swapIsAvatar, hasBlob: !!freshBlob,
           now: Date.now(), guardUntil
         });
-        if (inView || bySwap) {
+        const hit = LB.stampTarget({ url: sv, id: guardId, isAvatarCase: swapIsAvatar });
+        if (inView || (bySwap && (hit === 'exact' || hit === 'avatar'))) {
           this.style.setProperty('visibility', 'hidden', 'important');
           if (freshBlob) {
             const cur = srcDesc.get.call(this);
@@ -79,7 +81,8 @@
           swapOwner, isAvatarCase: swapIsAvatar, hasBlob: !!freshBlob,
           now: Date.now(), guardUntil
         });
-        if (inView || bySwap) {
+        const hit = LB.stampTarget({ url: String(value), id: guardId, isAvatarCase: swapIsAvatar });
+        if (inView || (bySwap && (hit === 'exact' || hit === 'avatar'))) {
           if (n === 'srcset') return;
           if (n === 'src') {
             this.style.setProperty('visibility', 'hidden', 'important');

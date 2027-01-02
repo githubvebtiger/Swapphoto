@@ -130,6 +130,38 @@
     return ownerHits <= 1 && !!isAvatarCase;
   }
 
+  // ---------- целевой guard (этап 4) ----------
+  // Кому можно прилепить свежий blob? Ответ на вопрос «это ТА photo?»:
+  //   'exact'  — URL указывает ровно на подменённое фото;
+  //   'avatar' — avatar-case и URL ведёт на пресет аватара того же владельца;
+  //   null     — чужое фото (сосед в сетке/ленте/диалоге) -> не трогаем.
+  // Время-окно guard'а остаётся, но «кому» больше не решается размером
+  // элемента или proximity к просмотрщику.
+  function avatarPresetUrl(src) {
+    const s = String(src || '');
+    return /(?:^|[\/\-])photo\d+_/.test(s) || /\/u\d{2,}\//.test(s) || /avatar/i.test(s);
+  }
+
+  function stampTarget(s) {
+    s = s || {};
+    const url = String(s.url || '');
+    if (!url) return null;
+    const pid = getPhotoIdFromUrl(url);
+    if (pid) {
+      if (String(s.id) === pid) return 'exact';
+      // photo456_9 (владелец положительный, без дефиса) — форма аватар-пресета,
+      // а не «другое фото альбома»: у альбомных фото owner отрицательный.
+      if (s.isAvatarCase && !pid.includes('-') && avatarPresetUrl(url)) return 'avatar';
+      return null;
+    }
+    if (s.isAvatarCase) {
+      const owner = ownerOf(url);
+      const meAbs = String(Math.abs(Number(String(s.id || '').split('_')[0])));
+      if (owner != null && String(Math.abs(Number(owner))) === meAbs && avatarPresetUrl(url)) return 'avatar';
+    }
+    return null;
+  }
+
   // ---------- карта url -> "owner_id_id" ----------
 
   // Ищет объекты фото в произвольном JSON и кладёт пути их картинок в map.
@@ -255,6 +287,8 @@
     inPhotoList,
     bySwapActive,
     ownerFallbackAllowed,
+    avatarPresetUrl,
+    stampTarget,
     extractPhotos,
     bestSizeUrl,
     findPhotoUrl,

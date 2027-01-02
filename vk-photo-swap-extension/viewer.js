@@ -9,34 +9,44 @@
   // [class*="MediaView"] img матчит её тайлы даже с закрытым просмотрщиком —
   // guard прилепливал бы blob подменённого фото на соседние фото сетки.
 
+  // Все три функции ниже — ЦЕЛЕВЫЕ (этап 4): в просмотрщике много больших
+  // img (лента миниатюр, соседние фото при прокрутке), и «самый большой»
+  // больше не аргумент «это оно». Кандидатом считается элемент, чей текущий
+  // URL по LB.stampTarget — exact (само подменённое фото) или avatar.
+
+  function viewerTargets() {
+    return {
+      url: el => (el.tagName === 'IMG'
+        ? (el.currentSrc || el.src)
+        : ((getComputedStyle(el).backgroundImage || '').match(/url\(["']?(.*?)["']?\)/) || [])[1]),
+      is: url => {
+        const hit = LB.stampTarget({ url: url || '', id: guardId, isAvatarCase: swapIsAvatar });
+        return hit === 'exact' || hit === 'avatar';
+      },
+    };
+  }
+
   function mainViewerImgs() {
     const root = viewerRoot();
     if (!root) return [];
+    const T = viewerTargets();
     const marked = [...root.querySelectorAll('img.vkuiImageBase__img, img#pv_photo, header.MediaViewHeader ~ * img, [class*="MediaView"] img')].filter(img => {
       if (!isVisible(img)) return false;
+      if (!T.is(T.url(img))) return false;
       const r = img.getBoundingClientRect();
       return r.width > 180 && r.height > 120;
     });
-    if (marked.length) return marked.slice(0, 2);
-    return [...root.querySelectorAll('img')].filter(img => {
-      const r = img.getBoundingClientRect();
-      return r.width > 180 && r.height > 180 && r.bottom > 0 && r.right > 0 && r.top < innerHeight;
-    }).sort((a, b) => {
-      const A = a.getBoundingClientRect();
-      const B = b.getBoundingClientRect();
-      return (B.width * B.height) - (A.width * A.height);
-    }).slice(0, 2);
+    return marked.slice(0, 2);
   }
 
   function mainViewerBgs() {
     const out = [];
-    // Как и с img: только внутри просмотрщика, иначе за его спиной
-    // красились бы фоны сетки с другими фото.
     const root = viewerRoot();
     if (!root) return out;
+    const T = viewerTargets();
     for (const el of root.querySelectorAll('div')) {
-      const bg = getComputedStyle(el).backgroundImage;
-      if (!bg || bg === 'none' || !bg.includes('url(')) continue;
+      const url = T.url(el);
+      if (!url || !isPhotoUrl(url) || !T.is(url)) continue;
       const r = el.getBoundingClientRect();
       if (r.width > 180 && r.height > 180 && r.top < innerHeight && r.bottom > 0) out.push(el);
     }
@@ -87,20 +97,30 @@
     if (!freshBlob || !vkBlocking()) return;
     const root = viewerRoot();
     if (!root) return;
+    const T = viewerTargets();
     for (const img of root.querySelectorAll('img')) {
       const r = img.getBoundingClientRect();
       if (r.width < 120 || r.height < 80) continue;
+      // Целевой: либо помечен перехватом как устаревший, либо его URL —
+      // само подменённое фото. Прочие (миниатюры, соседние) не трогаем.
+      const marked = img.dataset.vkpsStale === '1';
+      const cur = T.url(img);
+      if (!marked && !T.is(cur)) continue;
+      img.removeAttribute('srcset');
       if (img.src !== freshBlob) {
-        img.removeAttribute('srcset');
+        if (!prevSrc.has(img)) prevSrc.set(img, { img: img.src });
         img.src = freshBlob;
       }
+      delete img.dataset.vkpsStale;
       img.style.removeProperty('visibility');
     }
     for (const el of root.querySelectorAll('div')) {
-      const bg = getComputedStyle(el).backgroundImage;
-      if (!bg || bg === 'none' || !isPhotoUrl(bg)) continue;
+      const url = T.url(el);
+      if (!url || !isPhotoUrl(url) || !T.is(url)) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 80 || r.height < 80) continue;
+      if (!prevSrc.has(el)) prevSrc.set(el, { bg: el.style.backgroundImage });
+      el.dataset.vkpsSrc = freshBlob;
       el.style.setProperty('background-image', 'url("' + freshBlob + '")', 'important');
     }
   }
@@ -117,14 +137,16 @@
       img.style.removeProperty('visibility');
     }
     let backs = 0;
-    // Только внутри просмотрщика: этот цикл не классифицирует картинки,
-    // document-wide он красил бы любой userapi-фон на странице, включая
-    // тайлы сетки с чужими фото.
+    // Только внутри просмотрщика и только ЦЕЛЕВЫЕ фоны (exact/avatar):
+    // document-wide он красил бы любой userapi-фон, включая тайлы сетки.
     if (viewerRoot()) {
+      const T = viewerTargets();
       for (const el of document.querySelectorAll('[style*="userapi"], [style*="vkuserphoto"], [style*="userphoto"]')) {
         const r = el.getBoundingClientRect();
         if (r.width < 80 || r.height < 80) continue;
+        if (!T.is(el.style.backgroundImage)) continue;
         if (el.dataset.vkpsSrc === src) continue;
+        if (!prevSrc.has(el)) prevSrc.set(el, { bg: el.style.backgroundImage });
         el.dataset.vkpsSrc = src;
         el.style.backgroundImage = `url("${src}")`;
         el.style.backgroundSize = el.style.backgroundSize || 'cover';

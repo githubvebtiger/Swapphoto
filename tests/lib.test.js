@@ -382,3 +382,38 @@ test('ownerFallbackAllowed: одна «своя» картинка — толь�
   assert.equal(L.ownerFallbackAllowed(2, true), false);  // сетка разных фото
   assert.equal(L.ownerFallbackAllowed(5, false), false);
 });
+
+// ---------- этап 4: целевой guard (stampTarget) ----------
+
+test('stampTarget: exact — то же фото (?z=photo и /photo)', () => {
+  const s = { id: '-4_123456', isAvatarCase: false };
+  assert.equal(L.stampTarget({ ...s, url: 'https://sun9-1.userapi.com/imcl/x/y.jpg?z=photo-4_123456' }), 'exact');
+  assert.equal(L.stampTarget({ ...s, url: 'https://vk.com/photo-4_123456' }), 'exact');
+});
+
+test('stampTarget: соседнее фото → null (регрессии 0.9.11–0.9.12)', () => {
+  const s = { id: '-4_123456', isAvatarCase: false };
+  assert.equal(L.stampTarget({ ...s, url: 'https://sun9-1.userapi.com/x.jpg?z=photo-4_999' }), null);
+  assert.equal(L.stampTarget({ ...s, url: 'https://sun9-1.userapi.com/u456/x.jpg' }), null); // свой CDN без id, не avatar-case
+});
+
+test('stampTarget: avatar — пресет аватара того же владельца только в avatar-case', () => {
+  const on = { id: '456_123', isAvatarCase: true };
+  assert.equal(L.stampTarget({ ...on, url: 'https://sun9-7.userapi.com/u456/abc.jpg' }), 'avatar');
+  assert.equal(L.stampTarget({ ...on, url: 'https://sun9-7.userapi.com/photo456_9.jpg' }), 'avatar');
+  const off = { id: '456_123', isAvatarCase: false };
+  assert.equal(L.stampTarget({ ...off, url: 'https://sun9-7.userapi.com/u456/abc.jpg' }), null);
+});
+
+test('stampTarget: чужой аватар-владелец → null', () => {
+  const s = { id: '456_123', isAvatarCase: true };
+  assert.equal(L.stampTarget({ ...s, url: 'https://sun9-7.userapi.com/u789/abc.jpg' }), null);
+});
+
+test('stampTarget: мусор и пустота → null', () => {
+  const s = { id: '456_123', isAvatarCase: true };
+  assert.equal(L.stampTarget({ ...s, url: '' }), null);
+  assert.equal(L.stampTarget(null), null);
+  assert.equal(L.avatarPresetUrl('https://x/avatar_50.jpg'), true);
+  assert.equal(L.avatarPresetUrl('https://x/imcl/abc.jpg'), false);
+});
