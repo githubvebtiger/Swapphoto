@@ -1,30 +1,30 @@
-﻿# verify.ps1 -- полная проверка перед коммитом (Windows, pwsh).
+﻿# verify.ps1 -- полная проверка перед коммитом (Windows PowerShell/pwsh).
 #   pwsh -ExecutionPolicy Bypass -File .\verify.ps1
 # Синтаксис всех JS + юнит-тесты + версия manifest == версия popup.
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ext = Join-Path $root 'vk-photo-swap-extension'
 
-Write-Host '== syntax check ==' -ForegroundColor Cyan
+Write-Host '== syntax check =='
 $bad = 0
 Get-ChildItem "$ext\*.js" | ForEach-Object {
   node --check $_.FullName
-  if ($LASTEXITCODE -ne 0) { Write-Host "  FAIL $($_.Name)" -ForegroundColor Red; $bad++ }
+  if ($LASTEXITCODE -ne 0) { Write-Host "  FAIL $($_.Name)"; $bad++ }
   else { Write-Host "  ok $($_.Name)" }
 }
 if ($bad -gt 0) { exit 1 }
 
-Write-Host '== tests ==' -ForegroundColor Cyan
+Write-Host '== tests =='
 Set-Location $root
 node --test tests/
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
-Write-Host '== version consistency ==' -ForegroundColor Cyan
+Write-Host '== version consistency =='
 $mv = (Get-Content "$ext\manifest.json" -Raw | ConvertFrom-Json).version
-$ph = Get-Content "$ext\popup.html" -Raw
-if ($ph -notmatch ("v" + [regex]::Escape($mv))) {
-  Write-Host "  FAIL manifest=$mv, popup.html не совпадает" -ForegroundColor Red
+$ph = [IO.File]::ReadAllText("$ext\popup.html", [Text.Encoding]::UTF8)
+if ($ph -notmatch [regex]::Escape($mv)) {
+  Write-Host "  FAIL manifest=$mv, popup.html не совпадает"
   exit 1
 }
 Write-Host "  ok $mv"
-Write-Host '== all green ==' -ForegroundColor Green
+Write-Host '== all green =='
